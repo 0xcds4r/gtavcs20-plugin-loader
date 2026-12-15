@@ -1,5 +1,7 @@
 # gtavcs20-plugin-loader
 
+English | [Русский](README-RU.md)
+
 A simple DLL plugin loader for GTA Vice City Stories 20th Anniversary Edition.
 
 It proxies `libmpg123-0.dll`: the original library is renamed to `libmpg123-0-orig.dll`, and every `mpg123_*` export is forwarded to it. This lets the loader run before the game code and load plugins from the `plugins` folder.
@@ -76,9 +78,10 @@ Requires `x86_64-w64-mingw32-gcc` (mingw-w64):
 ```sh
 make all       # build libmpg123-0.dll loader
 make sample    # build example_plugin.dll
+make modlist   # build examples/modlist/modlist.dll
 make install   # install into GAME_DIR
 ```
 
 ## Releases
 
-Pushing a tag like `v1.0.0` triggers the GitHub Actions workflow, which builds the loader and example plugin and attaches them to a GitHub Release.
+Pushing a tag like `v1.0.0` triggers the GitHub Actions workflow, which builds the loader and plugins and attaches them to a GitHub Release.

@@ -1,0 +1,87 @@
+# gtavcs20-plugin-loader
+
+[English](README.md) | Русский
+
+Простой загрузчик DLL-плагинов для GTA Vice City Stories 20th Anniversary Edition.
+
+Он подменяет `libmpg123-0.dll`: оригинальная библиотека переименовывается в `libmpg123-0-orig.dll`, а все экспорты `mpg123_*` перенаправляются на неё. Благодаря этому загрузчик запускается до кода игры и подгружает плагины из папки `plugins`.
+
+## Установка
+
+1. Скопируйте `libmpg123-0.dll` в папку игры (рядом с `gta_vcs.exe`).
+2. Переименуйте оригинальную `libmpg123-0.dll` в `libmpg123-0-orig.dll` (если ещё не сделано).
+3. Создайте папку `plugins` в папке игры (загрузчик также создаёт её автоматически).
+
+После первого запуска структура выглядит так:
+
+```
+GTAVCS20/
+  gta_vcs.exe
+  libmpg123-0.dll          <- загрузчик (из этого репозитория)
+  libmpg123-0-orig.dll     <- оригинальная mpg123
+  plugins/
+    my_plugin.dll
+```
+
+Либо выполните `make install` с `GAME_DIR=/путь/к/папке/игры`.
+
+## Плагины
+
+- Любая x64 `*.dll` из `plugins/` загружается через `LoadLibraryA` при старте.
+- Плагин может экспортировать `void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)`; функция вызывается сразу после загрузки.
+- Лог загрузчика: `plugins/loader.log`.
+
+`VCSPLUGIN_Context` описан в `include/vcsplugin.h`:
+
+```c
+typedef struct VCSPLUGIN_Context {
+    uint32_t api_version;    /* версия API/структуры, сейчас 2 */
+    uint32_t struct_size;
+    uintptr_t base;          /* база образа gta_vcs.exe */
+    size_t image_size;       /* PE SizeOfImage */
+    HMODULE module;          /* HMODULE от gta_vcs.exe */
+    uint32_t file_version_ms;/* PE-версия файла MS (0, если ресурс версии отсутствует) */
+    uint32_t file_version_ls;/* PE-версия файла LS (0, если ресурс версии отсутствует) */
+    uint64_t binary_hash;    /* FNV-1a 64 от gta_vcs.exe на диске */
+    uint32_t mods_loaded;    /* успешно загруженные плагины */
+    uint32_t mods_total;     /* DLL-плагины, найденные в plugins/ */
+} VCSPLUGIN_Context;
+```
+
+Примечание: у текущего `gta_vcs.exe` нет PE-ресурса версии, поэтому `file_version_*` равны `0`.
+Для точной идентификации сборки используйте `binary_hash`.
+
+## Примеры
+
+- `examples/sample_plugin.c` — минимальный шаблон плагина.
+- `examples/modlist/` — оверлей со списком модов: показывает количество загруженных из общего числа плагинов в главном меню и паузе (`modlist.dll`, собирается через `make modlist` и копируется в `plugins/`).
+
+Минимальный плагин:
+
+```c
+#include <windows.h>
+#include "../include/vcsplugin.h"
+
+static const VCSPLUGIN_Context *g_ctx;
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    g_ctx = ctx;
+    /* Используйте g_ctx->base + 0x... для вызова/записи памяти игры. */
+}
+```
+
+## Сборка
+
+Требуется `x86_64-w64-mingw32-gcc` (mingw-w64):
+
+```sh
+make all       # собрать загрузчик libmpg123-0.dll
+make sample    # собрать example_plugin.dll
+make modlist   # собрать examples/modlist/modlist.dll
+make install   # установить в GAME_DIR
+```
+
+## Релизы
+
+Пуш тега вида `v1.0.0` запускает GitHub Actions workflow, который собирает загрузчик и плагины и прикладывает их к GitHub Release.
