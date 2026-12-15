@@ -6,11 +6,14 @@ LDFLAGS := -Wl,--kill-at -static-libgcc -Iinclude
 
 all: libmpg123-0.dll
 
-libmpg123-0.dll: src/dllmain.c src/libmpg123-0.def
+libmpg123-0.dll: src/dllmain.c src/libmpg123-0.def include/vcsplugin.h
 	$(CC) $(CFLAGS) -o $@ src/dllmain.c src/libmpg123-0.def $(LDFLAGS)
 
-sample: examples/sample_plugin.c
-	$(CC) -O2 -Wall -Wextra -shared -o example_plugin.dll examples/sample_plugin.c -Wl,--kill-at -static-libgcc
+sample: examples/sample_plugin.c include/vcsplugin.h
+	$(CC) -O2 -Wall -Wextra -shared -Iinclude -o example_plugin.dll examples/sample_plugin.c -Wl,--kill-at -static-libgcc
+
+modlist:
+	$(MAKE) -C examples/modlist all
 
 install: all
 	mkdir -p "$(GAME_DIR)/plugins"
@@ -21,5 +24,6 @@ install: all
 
 clean:
 	rm -f libmpg123-0.dll example_plugin.dll
+	$(MAKE) -C examples/modlist clean
 
-.PHONY: all sample install clean
+.PHONY: all sample modlist install clean

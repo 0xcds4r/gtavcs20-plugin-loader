@@ -49,6 +49,11 @@ typedef struct VCSPLUGIN_Context {
 Note: the current `gta_vcs.exe` has no PE version resource, so `file_version_*` are `0`.
 Use `binary_hash` as the exact build identifier.
 
+## Examples
+
+- `examples/sample_plugin.c` — minimal plugin template.
+- `examples/modlist/` — modlist overlay: shows loaded/total plugin count in the main/pause menu (`modlist.dll`, uses `make modlist` and copies to `plugins/`).
+
 Minimal plugin:
 
 ```c
