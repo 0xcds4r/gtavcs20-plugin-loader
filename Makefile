@@ -2,7 +2,7 @@ CC := x86_64-w64-mingw32-gcc
 GAME_DIR ?= $(HOME)/.wine/drive_c/Games/GTAVCS20
 
 CFLAGS := -O2 -Wall -Wextra -shared
-LDFLAGS := -Wl,--kill-at -static-libgcc
+LDFLAGS := -Wl,--kill-at -static-libgcc -Iinclude
 
 all: libmpg123-0.dll
 

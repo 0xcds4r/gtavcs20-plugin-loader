@@ -1,10 +1,29 @@
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
+#include "../include/vcsplugin.h"
 
 static HMODULE g_self;
 static char g_plugins_dir[MAX_PATH];
 static char g_log_path[MAX_PATH];
+static VCSPLUGIN_Context g_ctx;
+
+typedef struct {
+    DWORD dwSignature;
+    DWORD dwStrucVersion;
+    DWORD dwFileVersionMS;
+    DWORD dwFileVersionLS;
+    DWORD dwProductVersionMS;
+    DWORD dwProductVersionLS;
+    DWORD dwFileFlagsMask;
+    DWORD dwFileFlags;
+    DWORD dwFileOS;
+    DWORD dwFileType;
+    DWORD dwFileSubtype;
+    DWORD dwFileDateMS;
+    DWORD dwFileDateLS;
+} FIXED_FILE_INFO;
 
 static void log_line(const char *fmt, ...)
 {
@@ -35,6 +54,62 @@ static void log_line(const char *fmt, ...)
     }
 }
 
+static uint64_t hash_file(const char *path)
+{
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+
+    uint64_t hash = 14695981039346656037ULL;
+    BYTE buf[8192];
+    DWORD n;
+    while (ReadFile(h, buf, sizeof(buf), &n, NULL) && n > 0) {
+        for (DWORD i = 0; i < n; i++) {
+            hash ^= buf[i];
+            hash *= 1099511628211ULL;
+        }
+    }
+    CloseHandle(h);
+    return hash;
+}
+
+static void query_file_version(const char *path, uint32_t *ms, uint32_t *ls)
+{
+    typedef DWORD (WINAPI *GetSizeFn)(LPCSTR, LPDWORD);
+    typedef BOOL (WINAPI *GetInfoFn)(LPCSTR, DWORD, DWORD, LPVOID);
+    typedef BOOL (WINAPI *QueryFn)(LPCVOID, LPCSTR, LPVOID *, PUINT);
+
+    *ms = 0;
+    *ls = 0;
+
+    HMODULE ver = LoadLibraryA("version.dll");
+    if (!ver)
+        return;
+
+    GetSizeFn get_size = (GetSizeFn)(void *)GetProcAddress(ver, "GetFileVersionInfoSizeA");
+    GetInfoFn get_info = (GetInfoFn)(void *)GetProcAddress(ver, "GetFileVersionInfoA");
+    QueryFn query = (QueryFn)(void *)GetProcAddress(ver, "VerQueryValueA");
+    if (get_size && get_info && query) {
+        DWORD handle = 0;
+        DWORD size = get_size(path, &handle);
+        if (size > 0) {
+            BYTE *buf = (BYTE *)HeapAlloc(GetProcessHeap(), 0, size);
+            if (buf && get_info(path, 0, size, buf)) {
+                FIXED_FILE_INFO *info = NULL;
+                UINT len = 0;
+                if (query(buf, "\\", (LPVOID *)&info, &len) && info && len >= sizeof(FIXED_FILE_INFO)) {
+                    *ms = info->dwFileVersionMS;
+                    *ls = info->dwFileVersionLS;
+                }
+            }
+            if (buf)
+                HeapFree(GetProcessHeap(), 0, buf);
+        }
+    }
+    FreeLibrary(ver);
+}
+
 static void init_paths(void)
 {
     char self_path[MAX_PATH];
@@ -52,10 +127,46 @@ static void init_paths(void)
     CreateDirectoryA(g_plugins_dir, NULL);
 }
 
+static void init_context(void)
+{
+    memset(&g_ctx, 0, sizeof(g_ctx));
+    g_ctx.api_version = VCSPLUGIN_API_VERSION;
+    g_ctx.struct_size = (uint32_t)sizeof(g_ctx);
+    g_ctx.module = GetModuleHandleA(NULL);
+    g_ctx.base = (uintptr_t)g_ctx.module;
+
+    if (g_ctx.base) {
+        const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)g_ctx.base;
+        if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+            const IMAGE_NT_HEADERS64 *nt =
+                (const IMAGE_NT_HEADERS64 *)(g_ctx.base + (uintptr_t)dos->e_lfanew);
+            if (nt->Signature == IMAGE_NT_SIGNATURE)
+                g_ctx.image_size = nt->OptionalHeader.SizeOfImage;
+        }
+    }
+
+    char exe_path[MAX_PATH];
+    if (GetModuleFileNameA(NULL, exe_path, MAX_PATH) > 0) {
+        g_ctx.binary_hash = hash_file(exe_path);
+        query_file_version(exe_path, &g_ctx.file_version_ms, &g_ctx.file_version_ls);
+    }
+}
+
 static void load_plugins(void)
 {
     init_paths();
-    log_line("=== VCS plugin loader === dir=%s", g_plugins_dir);
+    init_context();
+
+    log_line("=== VCS plugin loader (API v%u) === dir=%s",
+             (unsigned)VCSPLUGIN_API_VERSION, g_plugins_dir);
+    log_line("game base=0x%llx size=0x%llx hash=0x%016llx version=%u.%u.%u.%u",
+             (unsigned long long)g_ctx.base,
+             (unsigned long long)g_ctx.image_size,
+             (unsigned long long)g_ctx.binary_hash,
+             (unsigned)(g_ctx.file_version_ms >> 16),
+             (unsigned)(g_ctx.file_version_ms & 0xffff),
+             (unsigned)(g_ctx.file_version_ls >> 16),
+             (unsigned)(g_ctx.file_version_ls & 0xffff));
 
     char pattern[MAX_PATH];
     snprintf(pattern, sizeof(pattern), "%s\\*.dll", g_plugins_dir);
@@ -83,11 +194,11 @@ static void load_plugins(void)
         }
 
         count++;
-        typedef void (*InitFn)(void);
+        typedef void (*InitFn)(const VCSPLUGIN_Context *);
         InitFn init = (InitFn)GetProcAddress(mod, "VCSPLUGIN_Init");
         if (init) {
             log_line("  calling VCSPLUGIN_Init");
-            init();
+            init(&g_ctx);
         }
         log_line("  loaded OK");
     } while (FindNextFileA(find, &fd));

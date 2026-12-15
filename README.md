@@ -26,17 +26,39 @@ Or run `make install` with `GAME_DIR=/path/to/game/folder`.
 ## Plugins
 
 - Any x64 `*.dll` in `plugins/` is loaded with `LoadLibraryA` at startup.
-- A plugin can optionally export `void VCSPLUGIN_Init(void)`; it is called right after loading.
+- A plugin can optionally export `void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)`; it is called right after loading.
 - Loader log: `plugins/loader.log`.
+
+`VCSPLUGIN_Context` is defined in `include/vcsplugin.h`:
+
+```c
+typedef struct VCSPLUGIN_Context {
+    uint32_t api_version;    /* struct/API version, currently 1 */
+    uint32_t struct_size;
+    uintptr_t base;          /* image base of gta_vcs.exe */
+    size_t image_size;       /* PE SizeOfImage */
+    HMODULE module;          /* HMODULE of gta_vcs.exe */
+    uint32_t file_version_ms;/* PE file version MS (0 if no version resource) */
+    uint32_t file_version_ls;/* PE file version LS (0 if no version resource) */
+    uint64_t binary_hash;    /* FNV-1a 64 of gta_vcs.exe on disk */
+} VCSPLUGIN_Context;
+```
+
+Note: the current `gta_vcs.exe` has no PE version resource, so `file_version_*` are `0`.
+Use `binary_hash` as the exact build identifier.
 
 Minimal plugin:
 
 ```c
 #include <windows.h>
+#include "../include/vcsplugin.h"
 
-__declspec(dllexport) void VCSPLUGIN_Init(void)
+static const VCSPLUGIN_Context *g_ctx;
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    /* setup hooks here */
+    g_ctx = ctx;
+    /* Use g_ctx->base + 0x... to call/write game memory. */
 }
 ```
 
