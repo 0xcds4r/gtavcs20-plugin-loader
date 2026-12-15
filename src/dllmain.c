@@ -152,10 +152,31 @@ static void init_context(void)
     }
 }
 
+static uint32_t count_plugin_dlls(void)
+{
+    char pattern[MAX_PATH];
+    snprintf(pattern, sizeof(pattern), "%s\\*.dll", g_plugins_dir);
+
+    WIN32_FIND_DATAA fd;
+    HANDLE find = FindFirstFileA(pattern, &fd);
+    if (find == INVALID_HANDLE_VALUE)
+        return 0;
+
+    uint32_t total = 0;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            total++;
+    } while (FindNextFileA(find, &fd));
+    FindClose(find);
+    return total;
+}
+
 static void load_plugins(void)
 {
     init_paths();
     init_context();
+    g_ctx.mods_total = count_plugin_dlls();
+    g_ctx.mods_loaded = 0;
 
     log_line("=== VCS plugin loader (API v%u) === dir=%s",
              (unsigned)VCSPLUGIN_API_VERSION, g_plugins_dir);
@@ -178,7 +199,6 @@ static void load_plugins(void)
         return;
     }
 
-    int count = 0;
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             continue;
@@ -193,7 +213,7 @@ static void load_plugins(void)
             continue;
         }
 
-        count++;
+        g_ctx.mods_loaded++;
         typedef void (*InitFn)(const VCSPLUGIN_Context *);
         InitFn init = (InitFn)GetProcAddress(mod, "VCSPLUGIN_Init");
         if (init) {
@@ -204,7 +224,8 @@ static void load_plugins(void)
     } while (FindNextFileA(find, &fd));
 
     FindClose(find);
-    log_line("=== done: %d plugin(s) loaded ===", count);
+    log_line("=== done: %u / %u plugin(s) loaded ===",
+             (unsigned)g_ctx.mods_loaded, (unsigned)g_ctx.mods_total);
 }
 
 BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)

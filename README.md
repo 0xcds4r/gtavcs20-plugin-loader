@@ -33,7 +33,7 @@ Or run `make install` with `GAME_DIR=/path/to/game/folder`.
 
 ```c
 typedef struct VCSPLUGIN_Context {
-    uint32_t api_version;    /* struct/API version, currently 1 */
+    uint32_t api_version;    /* struct/API version, currently 2 */
     uint32_t struct_size;
     uintptr_t base;          /* image base of gta_vcs.exe */
     size_t image_size;       /* PE SizeOfImage */
@@ -41,6 +41,8 @@ typedef struct VCSPLUGIN_Context {
     uint32_t file_version_ms;/* PE file version MS (0 if no version resource) */
     uint32_t file_version_ls;/* PE file version LS (0 if no version resource) */
     uint64_t binary_hash;    /* FNV-1a 64 of gta_vcs.exe on disk */
+    uint32_t mods_loaded;    /* plugins loaded successfully */
+    uint32_t mods_total;     /* plugin DLLs found in plugins/ */
 } VCSPLUGIN_Context;
 ```
 
