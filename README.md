@@ -6,6 +6,8 @@ A simple DLL plugin loader for GTA Vice City Stories 20th Anniversary Edition.
 
 It proxies `libmpg123-0.dll`: the original library is renamed to `libmpg123-0-orig.dll`, and every `mpg123_*` export is forwarded to it. This lets the loader run before the game code and load plugins from the `plugins` folder.
 
+![Modlist plugin in the main menu](docs/screenshot.png)
+
 ## Install
 
 1. Copy `libmpg123-0.dll` into the game folder (next to `gta_vcs.exe`).
