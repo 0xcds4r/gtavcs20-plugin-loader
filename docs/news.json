@@ -2,6 +2,28 @@
   {
     "date": "2026-12-17",
     "type": "release",
+    "title": "Версия 0.5.8",
+    "title_en": "Version 0.5.8",
+    "text": "Добавлен плагин drawdistance: увеличивает дальность прорисовки и LOD мира, а также дальнюю плоскость основной камеры. Адреса находятся по сигнатурам, параметры задаются в drawdistance.cfg.",
+    "text_en": "Added the drawdistance plugin: increases far world draw distance and LOD as well as the main camera far clip plane. Addresses are resolved by signatures, tuned via drawdistance.cfg.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.8",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "plugin",
+    "title": "Draw Distance",
+    "title_en": "Draw Distance",
+    "text": "Плагин drawdistance поднимает масштаб дальности прорисовки/LOD и минимальный far clip основной камеры. Настройка: plugins/drawdistance.cfg (scale, far_clip).",
+    "text_en": "The drawdistance plugin raises the draw distance/LOD scale and the main camera minimum far clip. Configure plugins/drawdistance.cfg (scale, far_clip).",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/drawdistance.dll",
+    "link": "Скачать drawdistance.dll",
+    "link_en": "Download drawdistance.dll"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "release",
     "title": "Версия 0.5.7",
     "title_en": "Version 0.5.7",
     "text": "affinity также проверяет и при необходимости выставляет полную маску доступных CPU (без хардкода 0xff).",

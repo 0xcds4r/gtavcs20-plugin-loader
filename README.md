@@ -57,7 +57,9 @@ Use `binary_hash` as the exact build identifier.
 
 - `examples/sample_plugin.c` — minimal plugin template.
 - `examples/modlist/` — modlist overlay: shows loaded/total plugin count in the main/pause menu (`modlist.dll`, uses `make modlist` and copies to `plugins/`).
-- `examples/affinity/` — priority boost plugin: raises process and thread priorities to high and reapplies them periodically (`affinity.dll`, uses `make affinity`).
+- `examples/waterfx/` — water shader plugin with an F8 settings menu (`waterfx.dll`, uses `make waterfx`).
+- `examples/affinity/` — one-shot process/thread priority boost plus full CPU affinity mask check (`affinity.dll`, uses `make affinity`).
+- `examples/drawdistance/` — raises far world draw distance/LOD and the main camera far clip (`drawdistance.dll`, uses `make drawdistance`).
 
 Minimal plugin:
 
@@ -82,8 +84,22 @@ Requires `x86_64-w64-mingw32-gcc` (mingw-w64):
 make all       # build libmpg123-0.dll loader
 make sample    # build example_plugin.dll
 make modlist   # build examples/modlist/modlist.dll
+make waterfx   # build examples/waterfx/waterfx.dll
+make affinity  # build examples/affinity/affinity.dll
+make drawdistance # build examples/drawdistance/drawdistance.dll
 make install   # install into GAME_DIR
 ```
+
+`drawdistance.dll` is configured by `plugins/drawdistance.cfg` placed next to the DLL:
+
+```ini
+[DrawDistance]
+scale=3.0
+far_clip=3500.0
+```
+
+`scale` overrides the game's draw distance/LOD scale (vanilla menu range is 0.925–1.8, default 1.2), and `far_clip` sets the minimum far plane for the main camera. Logs go to `plugins/drawdistance.log`.
+
 
 ## Releases
 

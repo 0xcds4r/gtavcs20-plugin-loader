@@ -56,6 +56,7 @@ footer{margin-top:30px;color:var(--pink);font-size:.9rem;text-align:center}
   <h1 id="page-title">Wiki</h1>
   <nav class="toc" aria-label="Wiki sections">
     <a href="#plugin-dev" id="toc-plugin">Plugin development</a>
+    <a href="#drawdistance" id="toc-draw">Draw distance</a>
     <a href="#vcsmemory" id="toc-memory">vcsmemory.h</a>
   </nav>
 
@@ -131,7 +132,8 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/examples/sample_plugin.c">examples/sample_plugin.c</a> — minimal template.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/modlist">examples/modlist</a> — CFont menu overlay using signature resolution.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/waterfx">examples/waterfx</a> — D3D9 water shader, ImGui F8 menu, DInput handling.</li>
-        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/affinity">examples/affinity</a> — raises process/thread priorities and reapplies them periodically.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/affinity">examples/affinity</a> — one-shot process/thread priority boost and full CPU affinity mask check.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/drawdistance">examples/drawdistance</a> — raises far world draw distance/LOD and main camera far clip plane.</li>
       </ul>
     </div>
     <div class="lang-ru">
@@ -205,8 +207,42 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/examples/sample_plugin.c">examples/sample_plugin.c</a> — минимальный шаблон.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/modlist">examples/modlist</a> — оверлей в меню через CFont и поиск по сигнатурам.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/waterfx">examples/waterfx</a> — D3D9 шейдер воды, ImGui-меню F8 и обработка DInput.</li>
-        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/affinity">examples/affinity</a> — поднимает приоритет процесса/потоков и периодически переприменяет его.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/affinity">examples/affinity</a> — однократный буст приоритетов процесса/потоков и проверка полной маски CPU.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/drawdistance">examples/drawdistance</a> — увеличивает дальность прорисовки/LOD мира и far clip основной камеры.</li>
       </ul>
+    </div>
+  </section>
+
+  <section class="doc" id="drawdistance">
+    <div class="lang-en">
+      <h2>Draw distance plugin</h2>
+      <p><code>drawdistance.dll</code> raises the game's world LOD distance and the main camera's far clip plane. Addresses are resolved at runtime by signatures: the draw distance/LOD scale global (written by the in-game draw distance slider; default 1.2, slider range 0.925–1.8) and the camera far-plane setter, whose prologue is hooked with <code>vcs_install_hook</code>.</p>
+      <p>The far-plane override is applied only when the camera matches the game's main camera (resolved through a signature), so reflection and cutscene cameras keep their own far clip.</p>
+      <h3>Configuration</h3>
+      <p>Create <code>plugins/drawdistance.cfg</code> next to the DLL:</p>
+      <pre><code>[DrawDistance]
+scale=3.0
+far_clip=3500.0</code></pre>
+      <ul>
+        <li><code>scale</code> — value written over the game's draw distance/LOD scale global (allowed 0.1–20.0). The vanilla menu maximum is 1.8.</li>
+        <li><code>far_clip</code> — minimum far clip plane for the main camera in world units (allowed 100–50000). The game's own far clip is around 946–2000 in the current build.</li>
+      </ul>
+      <p>Log: <code>plugins/drawdistance.log</code>. Lower the values if you see stutter or missing world geometry.</p>
+    </div>
+    <div class="lang-ru">
+      <h2>Плагин Draw Distance</h2>
+      <p><code>drawdistance.dll</code> увеличивает дальность прорисовки и LOD мира, а также дальнюю плоскость основной камеры. Адреса находятся в runtime по сигнатурам: глобал масштаба дальности/LOD (его меняет ползунок Draw Distance в меню игры; по умолчанию 1.2, диапазон ползунка 0.925–1.8) и функция установки far plane камеры, пролог которой перехватывается через <code>vcs_install_hook</code>.</p>
+      <p>Подмена far plane применяется только к основной камере игры (её указатель тоже находится по сигнатуре), поэтому камеры отражений и катсцен сохраняют собственную дальнюю плоскость.</p>
+      <h3>Настройка</h3>
+      <p>Создайте <code>plugins/drawdistance.cfg</code> рядом с DLL:</p>
+      <pre><code>[DrawDistance]
+scale=3.0
+far_clip=3500.0</code></pre>
+      <ul>
+        <li><code>scale</code> — значение, записываемое в глобал масштаба дальности/LOD (допустимо 0.1–20.0). Максимум ползунка в меню игры — 1.8.</li>
+        <li><code>far_clip</code> — минимальная дальняя плоскость основной камеры в игровых единицах (допустимо 100–50000). Штатный far clip в текущей сборке около 946–2000.</li>
+      </ul>
+      <p>Лог: <code>plugins/drawdistance.log</code>. Если появились фризы или пропадает геометрия мира — уменьшите значения.</p>
     </div>
   </section>
 
@@ -390,7 +426,7 @@ for(const [x,y,cx,cy,ex,ey] of [[1040,330,800,60,510,150],[1040,330,780,260,560,
 document.getElementById('palms').innerHTML=`<path d="${d}"/>`;
 
 const I18N={
-  en:{title:'Wiki — gtavcs20-plugin-loader',back:'← News',heading:'Wiki',tocPlugin:'Plugin development',tocMemory:'vcsmemory.h',langLabel:'Language'},
+  en:{title:'Wiki — gtavcs20-plugin-loader',back:'← News',heading:'Wiki',tocPlugin:'Plugin development',tocDraw:'Draw distance',tocMemory:'vcsmemory.h',langLabel:'Language'},
   ru:{title:'Вики — gtavcs20-plugin-loader',back:'← Новости',heading:'Вики',tocPlugin:'Написание плагинов',tocMemory:'vcsmemory.h',langLabel:'Язык'}
 };
 let lang=localStorage.getItem('lang')==='ru'?'ru':'en';
@@ -401,6 +437,7 @@ function applyLang(){
   document.getElementById('page-title').textContent=t.heading;
   document.getElementById('back-link').textContent=t.back;
   document.getElementById('toc-plugin').textContent=t.tocPlugin;
+  document.getElementById('toc-draw').textContent=t.tocDraw;
   document.getElementById('toc-memory').textContent=t.tocMemory;
   const box=document.getElementById('lang');
   box.setAttribute('aria-label',t.langLabel);

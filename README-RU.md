@@ -57,7 +57,9 @@ typedef struct VCSPLUGIN_Context {
 
 - `examples/sample_plugin.c` — минимальный шаблон плагина.
 - `examples/modlist/` — оверлей со списком модов: показывает количество загруженных из общего числа плагинов в главном меню и паузе (`modlist.dll`, собирается через `make modlist` и копируется в `plugins/`).
-- `examples/affinity/` — плагин буста приоритетов: поднимает приоритет процесса и потоков и периодически переприменяет его (`affinity.dll`, собирается через `make affinity`).
+- `examples/waterfx/` — плагин шейдера воды с меню настроек по F8 (`waterfx.dll`, собирается через `make waterfx`).
+- `examples/affinity/` — однократный буст приоритетов процесса и потоков и проверка полной маски CPU (`affinity.dll`, собирается через `make affinity`).
+- `examples/drawdistance/` — увеличивает дальность прорисовки/LOD мира и far clip основной камеры (`drawdistance.dll`, собирается через `make drawdistance`).
 
 Минимальный плагин:
 
@@ -82,8 +84,22 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 make all       # собрать загрузчик libmpg123-0.dll
 make sample    # собрать example_plugin.dll
 make modlist   # собрать examples/modlist/modlist.dll
+make waterfx   # собрать examples/waterfx/waterfx.dll
+make affinity  # собрать examples/affinity/affinity.dll
+make drawdistance # собрать examples/drawdistance/drawdistance.dll
 make install   # установить в GAME_DIR
 ```
+
+`drawdistance.dll` настраивается файлом `plugins/drawdistance.cfg` рядом с DLL:
+
+```ini
+[DrawDistance]
+scale=3.0
+far_clip=3500.0
+```
+
+`scale` переопределяет глобал масштаба дальности прорисовки/LOD (в меню игры диапазон 0.925–1.8, по умолчанию 1.2), `far_clip` задаёт минимальную дальнюю плоскость основной камеры. Лог: `plugins/drawdistance.log`.
+
 
 ## Релизы
 
