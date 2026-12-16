@@ -3,14 +3,14 @@
 #include <string.h>
 #include "vcsplugin.h"
 
-#define RVA_CFONT_PRINTSTRING 0x7e26c0
-#define RVA_MENU_ITEM_PRINT   0x6111b6
-#define RVA_CFONT_SETCOLOR    0x7e6650
-#define RVA_CFONT_SETSCALE    0x7e6a80
+#define RVA_CFONT_PRINTSTRING 0x7e2710
+#define RVA_MENU_ITEM_PRINT   0x6111e6
+#define RVA_CFONT_SETCOLOR    0x7e66a0
+#define RVA_CFONT_SETSCALE    0x7e6ad0
 #define RVA_FONT_COLOR        0x237bb60
 #define RVA_FONT_SCALE        0x237bb64
 #define MODS_TEXT_SCALE       0.72f
-#define EXPECTED_BINARY_HASH  0xadb46b9476471303ULL
+#define EXPECTED_BINARY_HASH  0x4c051b2262126954ULL
 
 typedef void (__cdecl *PrintStringFn)(float x, float y, const wchar_t *str, unsigned char flag);
 typedef void (__cdecl *SetColorFn)(uint32_t color);
