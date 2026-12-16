@@ -66,14 +66,13 @@ static void boost_threads(void)
     CloseHandle(snap);
 }
 
-static DWORD WINAPI boost_worker(LPVOID arg)
+static DWORD WINAPI boost_once(LPVOID arg)
 {
     (void)arg;
-    for (;;) {
-        boost_process();
-        boost_threads();
-        Sleep(1000);
-    }
+    Sleep(1000);
+    boost_process();
+    boost_threads();
+    logline("one-shot boost complete");
     return 0;
 }
 
@@ -91,7 +90,6 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
     logline("affinity init process_class=%lu thread_priority=%d",
             (unsigned long)GetPriorityClass(GetCurrentProcess()), THREAD_PRIORITY_HIGHEST);
     boost_process();
-    boost_threads();
-    HANDLE th = CreateThread(NULL, 0, boost_worker, NULL, 0, NULL);
+    HANDLE th = CreateThread(NULL, 0, boost_once, NULL, 0, NULL);
     if (th) CloseHandle(th);
 }
