@@ -30,6 +30,7 @@ jobs:
           cp libmpg123-0.dll dist/
           cp example_plugin.dll dist/plugins/
           cp examples/modlist/modlist.dll dist/plugins/
+          cp examples/waterfx/waterfx.dll dist/plugins/
           cp README.md dist/
           cd dist
           zip -r "../gtavcs20-plugin-loader-${GITHUB_REF_NAME}.zip" .
