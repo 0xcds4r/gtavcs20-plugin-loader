@@ -57,7 +57,6 @@ Use `binary_hash` as the exact build identifier.
 
 - `examples/sample_plugin.c` — minimal plugin template.
 - `examples/modlist/` — modlist overlay: shows loaded/total plugin count in the main/pause menu (`modlist.dll`, uses `make modlist` and copies to `plugins/`).
-- `examples/firstperson.c` — first-person camera example (not built by default; demonstrates hooking game functions and reading the player skeleton/head bone).
 
 Minimal plugin:
 
