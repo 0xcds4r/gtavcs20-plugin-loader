@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiki — gtavcs20-plugin-loader</title>
+<link href="https://fonts.googleapis.com/css2?family=Marck+Script&family=Play:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#310545;--dark:#12001a;--pink:#e884b8;--cyan:#2af2f2;--pick:#f8ee98;--text:#f1e6f7;--panel:#12001acc;--code:#0a0010}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:17px/1.6 Play,"Trebuchet MS",sans-serif;padding:24px 20px 80px}
+#palms{position:fixed;inset:0;width:100%;height:100%;z-index:-1;fill:var(--dark);pointer-events:none}
+.wrap{max-width:900px;margin:0 auto}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.topbar a,.topbar button{font:700 1rem Play,"Trebuchet MS",sans-serif;color:var(--cyan);text-shadow:2px 2px 0 var(--dark);background:none;border:0;cursor:pointer;text-decoration:none;padding:4px 0;text-transform:uppercase}
+.topbar a:hover,.topbar button:hover,.topbar button[aria-pressed=true]{color:var(--pick)}
+#lang{display:flex;gap:14px}
+h1{font:400 clamp(2.4rem,7vw,4rem)/1.1 "Marck Script",cursive;color:var(--pink);margin:0 0 16px;text-shadow:4px 4px 0 var(--dark)}
+h2{font:400 clamp(2rem,5vw,2.8rem)/1.15 "Marck Script",cursive;color:var(--pink);margin:0 0 14px;text-shadow:3px 3px 0 var(--dark)}
+h3{margin:26px 0 8px;color:var(--pick);font-size:1.25rem}
+h4{margin:18px 0 6px;color:var(--cyan);font-size:1.05rem}
+p{margin:8px 0}
+a{color:var(--cyan);text-decoration:none;text-shadow:1px 1px 0 var(--dark)}
+a:hover{color:var(--pick)}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 20px;margin:8px 0 26px}
+nav.toc a{font-weight:700;text-transform:uppercase}
+section.doc{background:var(--panel);padding:20px 22px;margin:0 0 22px;border-left:3px solid var(--pink)}
+ul,ol{margin:8px 0 8px 22px;padding:0}
+li{margin:4px 0}
+code{font-family:Consolas,"Courier New",monospace;font-size:.92em;color:var(--pick)}
+pre{background:var(--code);border:1px solid #3b1a52;padding:14px 16px;overflow-x:auto;margin:12px 0;line-height:1.45}
+pre code{color:#d7f7f7;font-size:.88rem;text-shadow:none}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.92rem;display:block;overflow-x:auto}
+th,td{border-bottom:1px solid #3b1a52;padding:7px 10px;text-align:left;vertical-align:top}
+th{color:var(--pick);white-space:nowrap}
+td code{white-space:nowrap}
+.note{border-left:3px solid var(--pick);padding:6px 12px;margin:12px 0;background:#00000033}
+.lang-ru{display:none}
+html[lang="en"] .lang-en{display:block}
+html[lang="en"] .lang-ru{display:none}
+html[lang="ru"] .lang-en{display:none}
+html[lang="ru"] .lang-ru{display:block}
+footer{margin-top:30px;color:var(--pink);font-size:.9rem;text-align:center}
+</style>
+</head>
+<body>
+<svg id="palms" viewBox="0 0 1000 1000" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"></svg>
+<div class="wrap">
+  <div class="topbar">
+    <a href="../" id="back-link">← News</a>
+    <div id="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en">EN</button>
+      <button type="button" data-lang="ru">RU</button>
+    </div>
+  </div>
+  <h1 id="page-title">Wiki</h1>
+  <nav class="toc" aria-label="Wiki sections">
+    <a href="#plugin-dev" id="toc-plugin">Plugin development</a>
+    <a href="#vcsmemory" id="toc-memory">vcsmemory.h</a>
+  </nav>
+
+  <section class="doc" id="plugin-dev">
+    <div class="lang-en">
+      <h2>Writing plugins</h2>
+      <p>The loader is an x64 DLL proxy for <code>libmpg123-0.dll</code>. On startup it scans <code>plugins/*.dll</code>, loads each DLL and calls the optional export <code>VCSPLUGIN_Init</code>. Any x64 Windows DLL can be a plugin; only the x64 game binary is supported.</p>
+
+      <h3>Minimal plugin</h3>
+      <pre><code>#include &lt;windows.h&gt;
+#include "vcsplugin.h"
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    /* ctx-&gt;base + RVA, ctx-&gt;binary_hash, ctx-&gt;mods_loaded, ... */
+}</code></pre>
+      <p>Build a 64-bit DLL with mingw-w64:</p>
+      <pre><code>x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -shared -Iinclude \
+  -o myplugin.dll myplugin.c -Wl,--kill-at -static-libgcc</code></pre>
+      <p>Create <code>plugins/</code> next to <code>gta_vcs.exe</code>, copy <code>myplugin.dll</code> into it and start the game. The loader writes <code>plugins/loader.log</code>.</p>
+
+      <h3>Plugin context (API v2)</h3>
+      <table>
+        <tr><th>Field</th><th>Meaning</th></tr>
+        <tr><td><code>api_version</code></td><td>Struct/API version; check that it is at least 2.</td></tr>
+        <tr><td><code>base</code></td><td>Runtime image base of <code>gta_vcs.exe</code>.</td></tr>
+        <tr><td><code>image_size</code></td><td>PE <code>SizeOfImage</code>.</td></tr>
+        <tr><td><code>binary_hash</code></td><td>FNV-1a 64 hash of the game executable on disk — useful for logging, but do not hard-gate on it if addresses are resolved by signatures.</td></tr>
+        <tr><td><code>mods_loaded</code>, <code>mods_total</code></td><td>Number of successfully loaded plugins and total DLLs found.</td></tr>
+      </table>
+
+      <h3>Finding game code without hardcoded RVA</h3>
+      <p>Include <code>vcsplugin.h</code> and <code>vcsmemory.h</code>, then find functions and globals by byte signatures. The format accepts hex bytes, <code>??</code> for a full wildcard byte and nibble wildcards such as <code>4?</code>. Always validate a prologue before patching.</p>
+      <pre><code>#include "vcsmemory.h"
+
+static void (*g_orig_print)(float, float, const wchar_t *, unsigned char);
+static void hook_print(float x, float y, const wchar_t *s, unsigned char f);
+
+static void init_hook(uintptr_t base)
+{
+    uintptr_t fn = 0;
+    if (!vcs_find_pattern_image(base,
+            "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 "
+            "F3 0F 11 44 24 08 55 57 48 81 EC 98 02 00 00", &amp;fn))
+        return;
+
+    void *tramp = NULL;
+    if (vcs_install_hook(base, fn,
+            "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 F3 0F 11 44 24 08",
+            (void *)&amp;hook_print, &amp;tramp))
+        g_orig_print = (void (*)(float, float, const wchar_t *, unsigned char))tramp;
+}</code></pre>
+      <p>To read a global referenced by an instruction, decode the RIP-relative displacement instead of copying the RVA:</p>
+      <pre><code>uintptr_t camera_global = vcs_resolve_rip32(insn_addr, 7, 3); /* lea rcx,[rip+disp] */</code></pre>
+
+      <h3>IAT and vtable hooks</h3>
+      <p>Use <code>vcs_iat_patch</code> for imported functions such as <code>Direct3DCreate9</code> or <code>DirectInput8Create</code>. For COM objects, patch the vtable slot with <code>VirtualProtect</code> and save the original pointer once; avoid overwriting it with your own hook on a second call. This is how <code>waterfx</code> captures the D3D9 device and feeds input while its F8 menu is open.</p>
+      <pre><code>void *old = NULL;
+vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_create, &amp;old);</code></pre>
+
+      <h3>Address-independent checklist</h3>
+      <ul>
+        <li>Resolve game functions and globals at runtime with signatures and RIP-relative decoding.</li>
+        <li>Validate the prologue and check <code>vcs_install_hook</code> return value.</li>
+        <li>Log resolved addresses and failures to your plugin log.</li>
+        <li>Keep D3D9/DInput hooks dynamic through IAT and COM vtables.</li>
+        <li>Never assume the game image base is <code>0x140000000</code>: add <code>ctx-&gt;base</code> to every address.</li>
+      </ul>
+
+      <h3>Reference examples</h3>
+      <ul>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/examples/sample_plugin.c">examples/sample_plugin.c</a> — minimal template.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/modlist">examples/modlist</a> — CFont menu overlay using signature resolution.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/waterfx">examples/waterfx</a> — D3D9 water shader, ImGui F8 menu, DInput handling.</li>
+      </ul>
+    </div>
+    <div class="lang-ru">
+      <h2>Написание плагинов</h2>
+      <p>Загрузчик — x64 DLL-прокси для <code>libmpg123-0.dll</code>. При старте он сканирует <code>plugins/*.dll</code>, загружает каждую DLL и вызывает опциональный экспорт <code>VCSPLUGIN_Init</code>. Плагином может быть любая x64 Windows DLL; поддерживается только x64 бинарь игры.</p>
+
+      <h3>Минимальный плагин</h3>
+      <pre><code>#include &lt;windows.h&gt;
+#include "vcsplugin.h"
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    /* ctx-&gt;base + RVA, ctx-&gt;binary_hash, ctx-&gt;mods_loaded, ... */
+}</code></pre>
+      <p>Сборка 64-битной DLL через mingw-w64:</p>
+      <pre><code>x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -shared -Iinclude \
+  -o myplugin.dll myplugin.c -Wl,--kill-at -static-libgcc</code></pre>
+      <p>Создайте папку <code>plugins/</code> рядом с <code>gta_vcs.exe</code>, положите туда <code>myplugin.dll</code> и запустите игру. Лог загрузчика: <code>plugins/loader.log</code>.</p>
+
+      <h3>Контекст плагина (API v2)</h3>
+      <table>
+        <tr><th>Поле</th><th>Значение</th></tr>
+        <tr><td><code>api_version</code></td><td>Версия структуры/API; проверяйте, что не меньше 2.</td></tr>
+        <tr><td><code>base</code></td><td>Runtime-база образа <code>gta_vcs.exe</code>.</td></tr>
+        <tr><td><code>image_size</code></td><td>PE <code>SizeOfImage</code>.</td></tr>
+        <tr><td><code>binary_hash</code></td><td>FNV-1a 64 хеш исполняемого файла на диске — удобно для логов, но не стоит жёстко блокировать работу, если адреса ищутся по сигнатурам.</td></tr>
+        <tr><td><code>mods_loaded</code>, <code>mods_total</code></td><td>Сколько плагинов успешно загружено и сколько всего DLL найдено.</td></tr>
+      </table>
+
+      <h3>Поиск кода игры без жёстких RVA</h3>
+      <p>Подключите <code>vcsplugin.h</code> и <code>vcsmemory.h</code>, затем ищите функции и глобалки по байтовым сигнатурам. Формат принимает hex-байты, <code>??</code> как полный wildcard-байт и полубайтовые маски вроде <code>4?</code>. Перед патчем всегда проверяйте пролог.</p>
+      <pre><code>#include "vcsmemory.h"
+
+static void (*g_orig_print)(float, float, const wchar_t *, unsigned char);
+static void hook_print(float x, float y, const wchar_t *s, unsigned char f);
+
+static void init_hook(uintptr_t base)
+{
+    uintptr_t fn = 0;
+    if (!vcs_find_pattern_image(base,
+            "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 "
+            "F3 0F 11 44 24 08 55 57 48 81 EC 98 02 00 00", &amp;fn))
+        return;
+
+    void *tramp = NULL;
+    if (vcs_install_hook(base, fn,
+            "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 F3 0F 11 44 24 08",
+            (void *)&amp;hook_print, &amp;tramp))
+        g_orig_print = (void (*)(float, float, const wchar_t *, unsigned char))tramp;
+}</code></pre>
+      <p>Чтобы прочитать глобалку из инструкции, вычисляйте RIP-relative смещение вместо копирования RVA:</p>
+      <pre><code>uintptr_t camera_global = vcs_resolve_rip32(insn_addr, 7, 3); /* lea rcx,[rip+disp] */</code></pre>
+
+      <h3>IAT и vtable хуки</h3>
+      <p>Для импортируемых функций вроде <code>Direct3DCreate9</code> или <code>DirectInput8Create</code> используйте <code>vcs_iat_patch</code>. Для COM-объектов патчьте слот vtable через <code>VirtualProtect</code> и сохраняйте оригинальный указатель один раз; не перезаписывайте его своим хуком при повторном вызове. Так <code>waterfx</code> перехватывает D3D9-устройство и передаёт ввод, пока открыто меню F8.</p>
+      <pre><code>void *old = NULL;
+vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_create, &amp;old);</code></pre>
+
+      <h3>Чек-лист независимости от адресов</h3>
+      <ul>
+        <li>Ищите функции и глобалки игры в runtime по сигнатурам и RIP-relative ссылкам.</li>
+        <li>Проверяйте пролог и результат <code>vcs_install_hook</code>.</li>
+        <li>Пишите найденные адреса и ошибки в лог плагина.</li>
+        <li>Хуки D3D9/DInput держите динамическими через IAT и COM-vtable.</li>
+        <li>Не считайте, что база игры равна <code>0x140000000</code>: прибавляйте <code>ctx-&gt;base</code> к каждому адресу.</li>
+      </ul>
+
+      <h3>Примеры</h3>
+      <ul>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/examples/sample_plugin.c">examples/sample_plugin.c</a> — минимальный шаблон.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/modlist">examples/modlist</a> — оверлей в меню через CFont и поиск по сигнатурам.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/waterfx">examples/waterfx</a> — D3D9 шейдер воды, ImGui-меню F8 и обработка DInput.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="doc" id="vcsmemory">
+    <div class="lang-en">
+      <h2>vcsmemory.h guide</h2>
+      <p><code>include/vcsmemory.h</code> is a header-only C11/C++17 toolkit for x64 Windows plugins. All functions are <code>static inline</code> and prefixed with <code>vcs_</code>. <code>include/vcs_scan.h</code> is a thin compatibility wrapper that includes <code>vcsmemory.h</code>.</p>
+
+      <h3>Signatures and prologue checks</h3>
+      <p>A signature is a whitespace-separated string of hex bytes: <code>"48 8B 05 ?? ?? ?? ??"</code>. <code>??</code> or <code>*</code> matches a full byte; a nibble wildcard like <code>4?</code> or <code>?A</code> matches part of a byte. Patterns longer than <code>VCSMEM_PATTERN_MAX</code> (default 128 bytes) are rejected.</p>
+      <table>
+        <tr><th>Function</th><th>Purpose</th></tr>
+        <tr><td><code>vcs_parse_pattern(sig, bytes, masks, max_len)</code></td><td>Parse a signature into value/mask arrays; returns byte length or 0.</td></tr>
+        <tr><td><code>vcs_check_pattern(addr, sig)</code></td><td>Check memory at <code>addr</code> against a signature.</td></tr>
+        <tr><td><code>vcs_check_prologue_pattern(addr, sig)</code></td><td>Alias for prologue validation by signature.</td></tr>
+        <tr><td><code>vcs_check_prologue(addr, bytes, len)</code></td><td>Validate a concrete prologue byte buffer.</td></tr>
+        <tr><td><code>vcs_check_bytes(addr, bytes, len)</code></td><td>Raw readable memory comparison.</td></tr>
+        <tr><td><code>vcs_find_pattern_in_range(start, end, sig, out)</code></td><td>Find the first match in <code>[start, end)</code>.</td></tr>
+        <tr><td><code>vcs_find_pattern_all_in_range(...)</code></td><td>Collect all matches in a range into an array (returns total count).</td></tr>
+        <tr><td><code>vcs_scan_image_ex(base, sig, flags, ...)</code></td><td>Scan PE sections; <code>VCS_SCAN_EXECUTABLE</code> limits to executable sections.</td></tr>
+        <tr><td><code>vcs_find_pattern_image(base, sig, out)</code></td><td>Find first match in executable sections of the loaded PE.</td></tr>
+        <tr><td><code>vcs_find_pattern_image_all(base, sig, out, max_out)</code></td><td>Collect all executable-section matches.</td></tr>
+        <tr><td><code>vcs_find_pattern(base, sig, out)</code></td><td>Short alias for <code>vcs_find_pattern_image</code>.</td></tr>
+        <tr><td><code>vcs_find_pattern_function_start(base, sig, match_out)</code></td><td>Find a signature, return the containing function start via <code>.pdata</code>.</td></tr>
+      </table>
+      <div class="note">Image scanning does not check page readability inside the matched section; pass a valid PE base (normally <code>ctx-&gt;base</code>). Signatures must respect real instruction boundaries and avoid hardcoded RIP displacements if the target code may shift.</div>
+
+      <h3>Memory access</h3>
+      <table>
+        <tr><th>Function</th><th>Purpose</th></tr>
+        <tr><td><code>vcs_pe_valid(base)</code></td><td>Check MZ/PE/x64 headers.</td></tr>
+        <tr><td><code>vcs_image_size(base)</code></td><td>Return PE <code>SizeOfImage</code>.</td></tr>
+        <tr><td><code>vcs_memory_readable(addr, len)</code></td><td>Check with <code>VirtualQuery</code> that the whole range is committed and readable.</td></tr>
+        <tr><td><code>vcs_read_bytes(addr, dst, len)</code></td><td>Safe read helper (checks readability first).</td></tr>
+        <tr><td><code>vcs_write_bytes(addr, src, len)</code></td><td>Write memory with temporary RWX protection and flush instruction cache.</td></tr>
+        <tr><td><code>vcs_read_i32(addr)</code>, <code>vcs_read_u64(addr)</code></td><td>Read 32-bit signed / 64-bit unsigned values.</td></tr>
+        <tr><td><code>vcs_rip_target(insn, len, disp)</code></td><td>Resolve <code>next_instruction + disp</code>.</td></tr>
+        <tr><td><code>vcs_resolve_rip32(insn, len, disp_off)</code></td><td>Read an <code>int32</code> displacement at <code>insn + disp_off</code> and resolve the target.</td></tr>
+      </table>
+
+      <h3>PE functions and imports</h3>
+      <table>
+        <tr><th>Function</th><th>Purpose</th></tr>
+        <tr><td><code>vcs_function_bounds(base, addr, &amp;start, &amp;end)</code></td><td>Find the containing function range using x64 <code>.pdata</code>.</td></tr>
+        <tr><td><code>vcs_find_function_start(base, addr)</code></td><td>Return the function start or 0.</td></tr>
+        <tr><td><code>vcs_iat_find_slot(base, dll, func, &amp;slot)</code></td><td>Locate an import address table slot by DLL and function name.</td></tr>
+        <tr><td><code>vcs_iat_patch(base, dll, func, new_fn, &amp;old_fn)</code></td><td>Patch an IAT slot and return the original pointer.</td></tr>
+      </table>
+      <pre><code>uintptr_t *slot = NULL;
+if (vcs_iat_find_slot(base, "d3d9.dll", "Direct3DCreate9", &amp;slot)) {
+    uintptr_t cur = *slot; /* validate cur before patching */
+}</code></pre>
+
+      <h3>Hooks and trampolines</h3>
+      <p><code>vcs_install_hook(image_base, target, prologue_sig, hook_fn, &amp;orig_fn)</code> validates the prologue signature, copies the full prologue bytes into an executable trampoline, appends an absolute jump back to <code>target + prologue_len</code>, and patches <code>target</code> with a 5-byte <code>E9</code> jump to a relay that jumps to <code>hook_fn</code>. The prologue length must be between 5 and <code>0x50</code> bytes. The trampoline is allocated near the image base so the <code>E9 rel32</code> reaches the relay.</p>
+      <pre><code>uintptr_t fn = 0;
+if (!vcs_find_pattern_image(base, SIG_FN, &amp;fn)) return;
+if (!vcs_check_prologue_pattern(fn, SIG_PROLOGUE)) return;
+
+void *orig = NULL;
+if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
+    g_orig = (MyFn)orig;</code></pre>
+      <ul>
+        <li><code>vcs_alloc_near(target, hint_base, size)</code> — allocate RWX memory within rel32 range of a target.</li>
+        <li><code>vcs_make_trampoline(image_base, target, prologue_sig, hook_fn)</code> — convenience wrapper returning the trampoline pointer or <code>NULL</code>.</li>
+      </ul>
+      <div class="note"><code>vcs_install_hook</code> copies actual bytes at the target, so wildcard positions in the prologue signature are preserved in the trampoline. Only hook at instruction boundaries and only if the displaced prologue is position-independent (no relative jumps/calls relying on the original location).</div>
+
+      <h3>Minimal usage</h3>
+      <pre><code>#include "vcsplugin.h"
+#include "vcsmemory.h"
+
+static const char *SIG = "48 8B 05 ?? ?? ?? ?? 48 8B 00";
+static uintptr_t g_global;
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    uintptr_t hit = 0;
+    if (!vcs_find_pattern_image(ctx-&gt;base, SIG, &amp;hit)) return;
+    g_global = vcs_resolve_rip32(hit, 7, 3); /* mov rax,[rip+disp] */
+}</code></pre>
+      <p>Available in the repository: <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsmemory.h">include/vcsmemory.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcs_scan.h">include/vcs_scan.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsplugin.h">include/vcsplugin.h</a>.</p>
+    </div>
+    <div class="lang-ru">
+      <h2>Гайд по vcsmemory.h</h2>
+      <p><code>include/vcsmemory.h</code> — header-only набор для C11/C++17 плагинов под x64 Windows. Все функции <code>static inline</code> с префиксом <code>vcs_</code>. <code>include/vcs_scan.h</code> — тонкая обёртка, которая просто подключает <code>vcsmemory.h</code>.</p>
+
+      <h3>Сигнатуры и проверка пролога</h3>
+      <p>Сигнатура — строка hex-байтов через пробел: <code>"48 8B 05 ?? ?? ?? ??"</code>. <code>??</code> или <code>*</code> означает любой байт; полубайтовая маска вроде <code>4?</code> или <code>?A</code> — часть байта. Паттерны длиннее <code>VCSMEM_PATTERN_MAX</code> (по умолчанию 128 байт) отклоняются.</p>
+      <table>
+        <tr><th>Функция</th><th>Назначение</th></tr>
+        <tr><td><code>vcs_parse_pattern(sig, bytes, masks, max_len)</code></td><td>Разбирает сигнатуру в массивы значений/масок; возвращает длину или 0.</td></tr>
+        <tr><td><code>vcs_check_pattern(addr, sig)</code></td><td>Проверяет память в <code>addr</code> на соответствие сигнатуре.</td></tr>
+        <tr><td><code>vcs_check_prologue_pattern(addr, sig)</code></td><td>Проверка пролога по сигнатуре.</td></tr>
+        <tr><td><code>vcs_check_prologue(addr, bytes, len)</code></td><td>Проверка пролога по конкретным байтам.</td></tr>
+        <tr><td><code>vcs_check_bytes(addr, bytes, len)</code></td><td>Сравнение читаемой памяти с буфером.</td></tr>
+        <tr><td><code>vcs_find_pattern_in_range(start, end, sig, out)</code></td><td>Первый матч в диапазоне <code>[start, end)</code>.</td></tr>
+        <tr><td><code>vcs_find_pattern_all_in_range(...)</code></td><td>Все матчи в диапазоне в массив (возвращает общее число).</td></tr>
+        <tr><td><code>vcs_scan_image_ex(base, sig, flags, ...)</code></td><td>Сканирование секций PE; <code>VCS_SCAN_EXECUTABLE</code> ограничивает исполняемыми секциями.</td></tr>
+        <tr><td><code>vcs_find_pattern_image(base, sig, out)</code></td><td>Первый матч в исполняемых секциях загруженного PE.</td></tr>
+        <tr><td><code>vcs_find_pattern_image_all(base, sig, out, max_out)</code></td><td>Все матчи в исполняемых секциях.</td></tr>
+        <tr><td><code>vcs_find_pattern(base, sig, out)</code></td><td>Короткий алиас для <code>vcs_find_pattern_image</code>.</td></tr>
+        <tr><td><code>vcs_find_pattern_function_start(base, sig, match_out)</code></td><td>Находит сигнатуру и возвращает начало содержащей функции через <code>.pdata</code>.</td></tr>
+      </table>
+      <div class="note">Сканирование образа не проверяет читаемость каждой страницы внутри секции; передавайте валидную базу PE (обычно <code>ctx-&gt;base</code>). Сигнатуры должны попадать на реальные границы инструкций и не содержать жёстких RIP-смещений, если код может сдвинуться.</div>
+
+      <h3>Работа с памятью</h3>
+      <table>
+        <tr><th>Функция</th><th>Назначение</th></tr>
+        <tr><td><code>vcs_pe_valid(base)</code></td><td>Проверка заголовков MZ/PE/x64.</td></tr>
+        <tr><td><code>vcs_image_size(base)</code></td><td>Возвращает PE <code>SizeOfImage</code>.</td></tr>
+        <tr><td><code>vcs_memory_readable(addr, len)</code></td><td>Через <code>VirtualQuery</code> проверяет, что диапазон закоммичен и читаем.</td></tr>
+        <tr><td><code>vcs_read_bytes(addr, dst, len)</code></td><td>Безопасное чтение с предварительной проверкой.</td></tr>
+        <tr><td><code>vcs_write_bytes(addr, src, len)</code></td><td>Запись с временным RWX и сбросом кеша инструкций.</td></tr>
+        <tr><td><code>vcs_read_i32(addr)</code>, <code>vcs_read_u64(addr)</code></td><td>Чтение 32-битного signed / 64-битного unsigned значения.</td></tr>
+        <tr><td><code>vcs_rip_target(insn, len, disp)</code></td><td>Вычисляет <code>next_instruction + disp</code>.</td></tr>
+        <tr><td><code>vcs_resolve_rip32(insn, len, disp_off)</code></td><td>Читает <code>int32</code> по смещению <code>insn + disp_off</code> и возвращает цель.</td></tr>
+      </table>
+
+      <h3>PE-функции и импорты</h3>
+      <table>
+        <tr><th>Функция</th><th>Назначение</th></tr>
+        <tr><td><code>vcs_function_bounds(base, addr, &amp;start, &amp;end)</code></td><td>Границы функции по x64 <code>.pdata</code>.</td></tr>
+        <tr><td><code>vcs_find_function_start(base, addr)</code></td><td>Начало функции или 0.</td></tr>
+        <tr><td><code>vcs_iat_find_slot(base, dll, func, &amp;slot)</code></td><td>Поиск слота IAT по имени DLL и функции.</td></tr>
+        <tr><td><code>vcs_iat_patch(base, dll, func, new_fn, &amp;old_fn)</code></td><td>Патч слота IAT с возвратом оригинала.</td></tr>
+      </table>
+      <pre><code>uintptr_t *slot = NULL;
+if (vcs_iat_find_slot(base, "d3d9.dll", "Direct3DCreate9", &amp;slot)) {
+    uintptr_t cur = *slot; /* проверить cur перед патчем */
+}</code></pre>
+
+      <h3>Хуки и трамплины</h3>
+      <p><code>vcs_install_hook(image_base, target, prologue_sig, hook_fn, &amp;orig_fn)</code> проверяет сигнатуру пролога, копирует полные байты пролога в исполняемый трамплин, добавляет абсолютный прыжок назад на <code>target + prologue_len</code> и патчит <code>target</code> 5-байтным <code>E9</code> на relay, который прыгает в <code>hook_fn</code>. Длина пролога — от 5 до <code>0x50</code> байт. Трамплин выделяется рядом с базой образа, чтобы <code>E9 rel32</code> доставал до relay.</p>
+      <pre><code>uintptr_t fn = 0;
+if (!vcs_find_pattern_image(base, SIG_FN, &amp;fn)) return;
+if (!vcs_check_prologue_pattern(fn, SIG_PROLOGUE)) return;
+
+void *orig = NULL;
+if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
+    g_orig = (MyFn)orig;</code></pre>
+      <ul>
+        <li><code>vcs_alloc_near(target, hint_base, size)</code> — выделить RWX память в пределах rel32 от цели.</li>
+        <li><code>vcs_make_trampoline(image_base, target, prologue_sig, hook_fn)</code> — обёртка, возвращающая указатель на трамплин или <code>NULL</code>.</li>
+      </ul>
+      <div class="note"><code>vcs_install_hook</code> копирует реальные байты цели, поэтому wildcard-позиции пролога сохраняются в трамплине. Хукайте только по границам инструкций и только если вытесняемый пролог позиционно-независим (нет относительных прыжков/вызовов, завязанных на старое место).</div>
+
+      <h3>Минимальный пример</h3>
+      <pre><code>#include "vcsplugin.h"
+#include "vcsmemory.h"
+
+static const char *SIG = "48 8B 05 ?? ?? ?? ?? 48 8B 00";
+static uintptr_t g_global;
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    uintptr_t hit = 0;
+    if (!vcs_find_pattern_image(ctx-&gt;base, SIG, &amp;hit)) return;
+    g_global = vcs_resolve_rip32(hit, 7, 3); /* mov rax,[rip+disp] */
+}</code></pre>
+      <p>Файлы в репозитории: <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsmemory.h">include/vcsmemory.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcs_scan.h">include/vcs_scan.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsplugin.h">include/vcsplugin.h</a>.</p>
+    </div>
+  </section>
+
+  <footer>gtavcs20-plugin-loader · <a href="../">News</a> · <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader">GitHub</a></footer>
+</div>
+<script>
+let d='';
+for(const [x,y,cx,cy,ex,ey] of [[1040,330,800,60,510,150],[1040,330,780,260,560,520],[1040,330,930,480,840,760],[1040,330,900,90,760,-20],[120,1080,160,900,420,860]]){
+  for(let t=.06;t<1;t+=.035){
+    const q=1-t, px=q*q*x+2*q*t*cx+t*t*ex, py=q*q*y+2*q*t*cy+t*t*ey;
+    const a=Math.atan2(q*(cy-y)+t*(ey-cy), q*(cx-x)+t*(ex-cx)), len=170*Math.sin(Math.PI*t*.85+.2);
+    for(const s of [-1,1]){
+      const b=a+s*.85;
+      d+=`M${px} ${py}L${px+Math.cos(b)*len} ${py+Math.sin(b)*len+len*.25}L${px+Math.cos(a)*24} ${py+Math.sin(a)*24}Z`;
+    }
+  }
+}
+document.getElementById('palms').innerHTML=`<path d="${d}"/>`;
+
+const I18N={
+  en:{title:'Wiki — gtavcs20-plugin-loader',back:'← News',heading:'Wiki',tocPlugin:'Plugin development',tocMemory:'vcsmemory.h',langLabel:'Language'},
+  ru:{title:'Вики — gtavcs20-plugin-loader',back:'← Новости',heading:'Вики',tocPlugin:'Написание плагинов',tocMemory:'vcsmemory.h',langLabel:'Язык'}
+};
+let lang=localStorage.getItem('lang')==='ru'?'ru':'en';
+function applyLang(){
+  const t=I18N[lang];
+  document.documentElement.lang=lang;
+  document.title=t.title;
+  document.getElementById('page-title').textContent=t.heading;
+  document.getElementById('back-link').textContent=t.back;
+  document.getElementById('toc-plugin').textContent=t.tocPlugin;
+  document.getElementById('toc-memory').textContent=t.tocMemory;
+  const box=document.getElementById('lang');
+  box.setAttribute('aria-label',t.langLabel);
+  [...box.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
+}
+document.querySelectorAll('#lang button').forEach(b=>b.addEventListener('click',()=>{
+  lang=b.dataset.lang;
+  localStorage.setItem('lang',lang);
+  applyLang();
+}));
+applyLang();
+</script>
+</body>
+</html>
