@@ -4,6 +4,7 @@
 #include <string.h>
 #include <d3d9.h>
 #include "../../../include/vcsplugin.h"
+#include "../../../include/vcsmemory.h"
 #include "water_shaders.h"
 
 #define RVA_DEVICE_GLOBAL      0x1815670ULL

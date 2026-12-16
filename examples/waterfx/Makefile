@@ -14,7 +14,7 @@ build/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-build/waterfx.o: src/waterfx.c src/water_shaders.h ../../include/vcsplugin.h
+build/waterfx.o: src/waterfx.c src/water_shaders.h ../../include/vcsplugin.h ../../include/vcsmemory.h
 	@mkdir -p build
 	$(CC) -O2 -Wall -Wextra -c $< -o $@
 build/ui.o: src/ui.cpp

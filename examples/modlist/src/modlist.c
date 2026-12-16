@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "vcsplugin.h"
+#include "vcsmemory.h"
 
 #define RVA_CFONT_PRINTSTRING 0x7e2710
 #define RVA_MENU_ITEM_PRINT   0x6111e6

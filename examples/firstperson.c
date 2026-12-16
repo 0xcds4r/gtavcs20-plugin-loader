@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../include/vcsplugin.h"
+#include "../include/vcsmemory.h"
 
 #define RVA_CAMERA_PROCESS     0xd8370ULL
 #define RVA_RWCAMERA_GETFRAME  0x14cfa0ULL
