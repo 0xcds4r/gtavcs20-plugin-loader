@@ -1,6 +1,15 @@
 [
   {
     "date": "2026-12-16",
+    "type": "plugin",
+    "title": "Water FX",
+    "title_en": "Water FX",
+    "text": "Плагин waterfx: шейдер воды и меню настроек по F8 — волны, цвета, прозрачность, дистанции детализации и радиусы воды.",
+    "text_en": "The waterfx plugin: a water shader with an F8 settings menu for waves, colors, transparency, detail distances and water radii.",
+    "image": "waterfx.png"
+  },
+  {
+    "date": "2026-12-16",
     "type": "release",
     "title": "Версия 0.5.3",
     "title_en": "Version 0.5.3",
