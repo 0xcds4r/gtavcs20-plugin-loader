@@ -27,6 +27,24 @@ static void logline(const char *fmt, ...)
     }
 }
 
+static void reset_affinity_full(void)
+{
+    DWORD_PTR proc = 0, sys = 0;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys)) {
+        logline("GetProcessAffinityMask failed (err=%lu)", (unsigned long)GetLastError());
+        return;
+    }
+    if (proc != sys) {
+        if (SetProcessAffinityMask(GetCurrentProcess(), sys))
+            logline("affinity mask %llx -> %llx", (unsigned long long)proc, (unsigned long long)sys);
+        else
+            logline("failed to set affinity mask %llx -> %llx (err=%lu)",
+                    (unsigned long long)proc, (unsigned long long)sys, (unsigned long)GetLastError());
+    } else {
+        logline("affinity mask already full %llx", (unsigned long long)sys);
+    }
+}
+
 static void boost_process(void)
 {
     DWORD cur = GetPriorityClass(GetCurrentProcess());
@@ -89,6 +107,7 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
     snprintf(g_log_path, sizeof(g_log_path), "%s\\affinity.log", plugin_dir);
     logline("affinity init process_class=%lu thread_priority=%d",
             (unsigned long)GetPriorityClass(GetCurrentProcess()), THREAD_PRIORITY_HIGHEST);
+    reset_affinity_full();
     boost_process();
     HANDLE th = CreateThread(NULL, 0, boost_once, NULL, 0, NULL);
     if (th) CloseHandle(th);
