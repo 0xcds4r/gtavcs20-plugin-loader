@@ -1,6 +1,17 @@
 [
   {
     "date": "2026-12-16",
+    "type": "release",
+    "title": "Версия 0.5.4",
+    "title_en": "Version 0.5.4",
+    "text": "modlist и waterfx переведены на поиск адресов по сигнатурам через общий vcsmemory.h: сдвиги адресов в новых fast-fix exe больше не требуют ручной правки RVA.",
+    "text_en": "modlist and waterfx now resolve addresses via signatures using the shared vcsmemory.h: address shifts in new fast-fix exes no longer require manual RVA edits.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.4",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-16",
     "type": "plugin",
     "title": "Water FX",
     "title_en": "Water FX",

@@ -4,14 +4,7 @@
 #include "vcsplugin.h"
 #include "vcsmemory.h"
 
-#define RVA_CFONT_PRINTSTRING 0x7e2710
-#define RVA_MENU_ITEM_PRINT   0x6111e6
-#define RVA_CFONT_SETCOLOR    0x7e66a0
-#define RVA_CFONT_SETSCALE    0x7e6ad0
-#define RVA_FONT_COLOR        0x237bb60
-#define RVA_FONT_SCALE        0x237bb64
-#define MODS_TEXT_SCALE       0.72f
-#define EXPECTED_BINARY_HASH  0x4c051b2262126954ULL
+#define MODS_TEXT_SCALE 0.72f
 
 typedef void (__cdecl *PrintStringFn)(float x, float y, const wchar_t *str, unsigned char flag);
 typedef void (__cdecl *SetColorFn)(uint32_t color);
@@ -21,7 +14,29 @@ static const VCSPLUGIN_Context *g_ctx;
 static PrintStringFn g_orig_print;
 static SetColorFn g_set_color;
 static SetScaleFn g_set_scale;
+static uintptr_t g_font_color;
+static uintptr_t g_font_scale_x;
+static uintptr_t g_font_scale_y;
+static uintptr_t g_menu_ret;
 static ULONGLONG g_last_draw;
+
+static const char *SIG_PRINTSTRING =
+    "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 "
+    "F3 0F 11 44 24 08 55 57 48 81 EC 98 02 00 00";
+static const char *SIG_SETCOLOR =
+    "89 4C 24 08 55 57 48 81 EC E8 00 00 00 48 8D 6C 24 20 "
+    "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 95 E0 00 00 00 "
+    "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? F3 0F 10 05 ?? ?? ?? ?? 0F 2F 05";
+static const char *SIG_SETSCALE =
+    "F3 0F 11 4C 24 10 F3 0F 11 44 24 08 55 57 48 81 EC E8 00 00 00 "
+    "48 8D 6C 24 20 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? "
+    "F3 0F 10 85 E0 00 00 00 F3 0F 11 05 ?? ?? ?? ?? "
+    "F3 0F 10 85 E8 00 00 00 F3 0F 11 05";
+static const char *SIG_MENU_CALL =
+    "45 33 C9 4C 8B 85 28 02 00 00 0F 28 C8 F3 0F 10 85 84 0F 00 00 "
+    "E8 ?? ?? ?? ?? 48 83 BD 08 02 00 00 00 0F 84";
+static const char *SIG_PRINT_PROLOGUE =
+    "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 F3 0F 11 44 24 08";
 
 static wchar_t *append_uint(wchar_t *p, uint32_t v)
 {
@@ -59,15 +74,15 @@ static void hook_print(float x, float y, const wchar_t *str, unsigned char flag)
     g_orig_print(x, y, str, flag);
 
     uintptr_t ret = (uintptr_t)__builtin_return_address(0);
-    if (ret - g_ctx->base == RVA_MENU_ITEM_PRINT) {
+    if (ret == g_menu_ret) {
         ULONGLONG now = GetTickCount64();
         if (now - g_last_draw >= 2) {
             g_last_draw = now;
             wchar_t buf[48];
             build_text(buf, g_ctx->mods_loaded, g_ctx->mods_total);
-            uint32_t old_color = *(volatile uint32_t *)(g_ctx->base + RVA_FONT_COLOR);
-            float old_scale_x = *(volatile float *)(g_ctx->base + RVA_FONT_SCALE);
-            float old_scale_y = *(volatile float *)(g_ctx->base + RVA_FONT_SCALE + 4);
+            uint32_t old_color = *(volatile uint32_t *)g_font_color;
+            float old_scale_x = *(volatile float *)g_font_scale_x;
+            float old_scale_y = *(volatile float *)g_font_scale_y;
             g_set_color(0xFF00FFFFu);
             g_set_scale(old_scale_x * MODS_TEXT_SCALE, old_scale_y * MODS_TEXT_SCALE);
             g_orig_print(130.0f, 1030.0f, buf, flag);
@@ -77,55 +92,50 @@ static void hook_print(float x, float y, const wchar_t *str, unsigned char flag)
     }
 }
 
-static int install_hook(uintptr_t target)
+static int resolve_addresses(uintptr_t base, uintptr_t *print_fn, uintptr_t *set_color_fn,
+                             uintptr_t *set_scale_fn)
 {
-    static const unsigned char expected[22] = {
-        0x44, 0x88, 0x4C, 0x24, 0x20,
-        0x4C, 0x89, 0x44, 0x24, 0x18,
-        0xF3, 0x0F, 0x11, 0x4C, 0x24, 0x10,
-        0xF3, 0x0F, 0x11, 0x44, 0x24, 0x08
-    };
-    if (memcmp((const void *)target, expected, sizeof(expected)) != 0)
-        return 0;
-
-    void *tramp = NULL;
-    for (int i = 1; i < 0x800 && !tramp; i++) {
-        uintptr_t cand = (g_ctx->base - (uintptr_t)i * 0x100000) & ~0xffffULL;
-        void *p = VirtualAlloc((void *)cand, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-        if (p) {
-            tramp = p;
-            break;
-        }
-        cand = (g_ctx->base + (uintptr_t)i * 0x100000) & ~0xffffULL;
-        p = VirtualAlloc((void *)cand, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-        if (p) {
-            tramp = p;
-            break;
+    uintptr_t colors[8], scales[8];
+    size_t ncolors = vcs_find_pattern_image_all(base, SIG_SETCOLOR, colors, 8);
+    size_t nscales = vcs_find_pattern_image_all(base, SIG_SETSCALE, scales, 8);
+    uintptr_t color = 0, sx = 0, sy = 0, set_color = 0, set_scale = 0;
+    for (size_t i = 0; i < ncolors && !color; i++) {
+        uintptr_t m = 0;
+        if (!vcs_find_pattern_in_range(colors[i], colors[i] + 0x80,
+                "48 8D 95 E0 00 00 00 48 8D 0D ?? ?? ?? ??", &m))
+            continue;
+        uintptr_t c = vcs_rip_target(m + 7, 7, vcs_read_i32(m + 10));
+        for (size_t j = 0; j < nscales; j++) {
+            uintptr_t st[2] = {0, 0};
+            if (vcs_find_pattern_all_in_range(scales[j], scales[j] + 0x80,
+                    "F3 0F 11 05 ?? ?? ?? ??", st, 2) < 2)
+                continue;
+            uintptr_t x = vcs_resolve_rip32(st[0], 8, 4);
+            uintptr_t y = vcs_resolve_rip32(st[1], 8, 4);
+            if (c && x == c + 4 && y == c + 8) {
+                color = c;
+                sx = x;
+                sy = y;
+                set_color = colors[i];
+                set_scale = scales[j];
+                break;
+            }
         }
     }
-    if (!tramp)
+    if (!color)
         return 0;
-
-    unsigned char *t = (unsigned char *)tramp;
-    memcpy(t, (const void *)target, sizeof(expected));
-    t[22] = 0xFF; t[23] = 0x25;
-    *(uint32_t *)(t + 24) = 0;
-    *(uint64_t *)(t + 28) = target + 22;
-    g_orig_print = (PrintStringFn)tramp;
-
-    unsigned char *relay = t + 0x40;
-    relay[0] = 0xFF; relay[1] = 0x25;
-    *(uint32_t *)(relay + 2) = 0;
-    *(uint64_t *)(relay + 6) = (uintptr_t)&hook_print;
-
-    DWORD old;
-    if (!VirtualProtect((void *)target, 32, PAGE_EXECUTE_READWRITE, &old))
+    uintptr_t print_addr = 0, menu_match = 0;
+    if (!vcs_find_pattern_image(base, SIG_PRINTSTRING, &print_addr))
         return 0;
-    unsigned char *p = (unsigned char *)target;
-    p[0] = 0xE9;
-    *(int32_t *)(p + 1) = (int32_t)((uintptr_t)relay - (target + 5));
-    VirtualProtect((void *)target, 32, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void *)target, 32);
+    if (!vcs_find_pattern_image(base, SIG_MENU_CALL, &menu_match))
+        return 0;
+    g_font_color = color;
+    g_font_scale_x = sx;
+    g_font_scale_y = sy;
+    g_menu_ret = menu_match + 0x1a;
+    *print_fn = print_addr;
+    *set_color_fn = set_color;
+    *set_scale_fn = set_scale;
     return 1;
 }
 
@@ -134,9 +144,12 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
     g_ctx = ctx;
     if (!ctx || ctx->api_version < 2)
         return;
-    if (ctx->binary_hash != EXPECTED_BINARY_HASH)
+    uintptr_t print_fn = 0, set_color = 0, set_scale = 0;
+    if (!resolve_addresses(ctx->base, &print_fn, &set_color, &set_scale))
         return;
-    g_set_color = (SetColorFn)(ctx->base + RVA_CFONT_SETCOLOR);
-    g_set_scale = (SetScaleFn)(ctx->base + RVA_CFONT_SETSCALE);
-    install_hook(ctx->base + RVA_CFONT_PRINTSTRING);
+    g_set_color = (SetColorFn)set_color;
+    g_set_scale = (SetScaleFn)set_scale;
+    void *tramp = NULL;
+    if (vcs_install_hook(ctx->base, print_fn, SIG_PRINT_PROLOGUE, (void *)&hook_print, &tramp))
+        g_orig_print = (PrintStringFn)tramp;
 }

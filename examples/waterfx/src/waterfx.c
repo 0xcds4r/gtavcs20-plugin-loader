@@ -7,19 +7,7 @@
 #include "../../../include/vcsmemory.h"
 #include "water_shaders.h"
 
-#define RVA_DEVICE_GLOBAL      0x1815670ULL
-#define RVA_ENGINE_GLOBAL      0x2562790ULL
-#define RVA_CAMERA_GLOBAL      0x19A5F80ULL
-#define RVA_WATER_RASTER0      0x2540808ULL
-#define RVA_WATER_RASTER1      0x2545938ULL
-#define RVA_WATER_RASTER2      0x2545948ULL
-#define RVA_WATER_RASTER3      0x2545950ULL
-#define RVA_FIND_PED           0x3B1A65ULL
-#define RVA_WATER_RADIUS_NEW   0x86F050ULL
-#define RVA_WATER_NEAR_NEW     0x86F120ULL
-#define RVA_DETAIL_CUTOFF_CONST 0xBA1140ULL
-#define RVA_GLOBAL_DETAIL_NEW  0xBA1140ULL
-#define EXPECTED_BINARY_HASH   0x4c051b2262126954ULL
+
 
 typedef void (__fastcall *EngineSetStateFn)(int state, void *value);
 typedef HRESULT (WINAPI *DrawPrimFn)(void *self, D3DPRIMITIVETYPE type, UINT startVertex, UINT primCount);
@@ -57,10 +45,16 @@ typedef HRESULT (WINAPI *DICreateDeviceFn)(void *self, const void *rguid, void *
 typedef HRESULT (WINAPI *DIGetDeviceStateFn)(void *self, DWORD cbData, void *data);
 typedef HRESULT (WINAPI *DIGetDeviceDataFn)(void *self, DWORD cbObjectData, void *data, DWORD *pdwInOut, DWORD flags);
 
-static void *make_trampoline(uintptr_t target, const unsigned char *expected, int len, void *hookfn);
 static void patch_slot(void **vtbl, int slot, void *newfn, void **oldfn);
 static void patch_device(void *dev);
 static uintptr_t g_base;
+static uintptr_t g_engine_global_addr;
+static uintptr_t g_camera_global_addr;
+static uintptr_t g_water_raster_addr[4];
+static uintptr_t g_find_ped_addr;
+static uintptr_t g_water_radius_addr;
+static uintptr_t g_water_near_addr;
+static uintptr_t g_detail_cutoff_addr;
 static char g_plugins_dir[MAX_PATH];
 static char g_cfg_path[MAX_PATH];
 static char g_log_path[MAX_PATH];
@@ -259,7 +253,7 @@ static void sync_water_tune(void) {
 }
 
 static float __fastcall hook_water_radius_new(void) {
-    float h = *(float *)(g_base + RVA_CAMERA_GLOBAL + 0x38);
+    float h = *(float *)(g_camera_global_addr + 0x38);
     float base = g_w_radius_base, mx = g_w_radius_max;
     float hmin = g_w_height_min, hmax = g_w_height_max;
     float scale = g_w_height_scale, range = g_w_height_range;
@@ -273,7 +267,7 @@ static float __fastcall hook_water_radius_new(void) {
 }
 
 static float __fastcall hook_water_near_new(void) {
-    FindPedFn findped = (FindPedFn)(g_base + RVA_FIND_PED);
+    FindPedFn findped = (FindPedFn)g_find_ped_addr;
     void *ped = findped ? findped() : 0;
     if (ped) {
         int st = *(int *)((char *)ped + 864);
@@ -282,12 +276,60 @@ static float __fastcall hook_water_near_new(void) {
     return g_w_near_radius;
 }
 
-static void install_new_tuning(void) {
-    unsigned char e1[10] = {0x40,0x55,0x57,0x48,0x81,0xec,0xf8,0x00,0x00,0x00};
-    unsigned char e2[10] = {0x40,0x55,0x57,0x48,0x81,0xec,0xf8,0x00,0x00,0x00};
-    void *t1 = make_trampoline(g_base + RVA_WATER_RADIUS_NEW, e1, 10, (void *)&hook_water_radius_new);
-    void *t2 = make_trampoline(g_base + RVA_WATER_NEAR_NEW, e2, 10, (void *)&hook_water_near_new);
-    g_detail_cutoff_ptr = (float *)(g_base + RVA_GLOBAL_DETAIL_NEW);
+static int resolve_addresses(void)
+{
+    const char *sig_init =
+        "48 89 4C 24 08 55 57 48 81 EC 28 01 00 00 48 8D 6C 24 20 "
+        "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 00 00 00 00";
+    const char *sig_raster =
+        "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ??";
+    const char *sig_radius =
+        "40 55 57 48 81 EC F8 00 00 00 48 8D 6C 24 30 "
+        "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? F3 0F 10 05";
+    const char *sig_near =
+        "40 55 57 48 81 EC F8 00 00 00 48 8D 6C 24 30 "
+        "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0";
+    const char *sig_engine =
+        "48 8B 05 ?? ?? ?? ?? 48 8B 00 48 89 85 C8 00 00 00 "
+        "48 8B 95 C8 01 00 00 48 8D 4D 10 E8 ?? ?? ?? ??";
+    const char *sig_detail =
+        "F3 0F 10 85 A4 02 00 00 0F 2F 05 ?? ?? ?? ?? 72 05 E9";
+    uintptr_t init_fn = 0, radius = 0, near_fn = 0, engine_match = 0, detail_match = 0;
+    if (!vcs_find_pattern_image(g_base, sig_init, &init_fn)) return 0;
+    uintptr_t fs = init_fn, fe = init_fn + 0x1d0;
+    vcs_function_bounds(g_base, init_fn, &fs, &fe);
+    uintptr_t stores[8] = {0};
+    if (vcs_find_pattern_all_in_range(fs, fe, sig_raster, stores, 8) < 4) return 0;
+    for (int i = 0; i < 4; i++) {
+        uintptr_t st = stores[i];
+        if (!vcs_check_pattern(st, sig_raster)) return 0;
+        g_water_raster_addr[i] = vcs_rip_target(st + 12, 7, vcs_read_i32(st + 15));
+        if (!g_water_raster_addr[i]) return 0;
+    }
+    if (!vcs_find_pattern_image(g_base, sig_radius, &radius)) return 0;
+    if (!vcs_find_pattern_image(g_base, sig_near, &near_fn)) return 0;
+    if (!vcs_check_pattern(radius + 0x1b, "48 8D 0D ?? ?? ?? ??")) return 0;
+    g_camera_global_addr = vcs_rip_target(radius + 0x1b, 7, vcs_read_i32(radius + 0x1e));
+    if (!g_camera_global_addr) return 0;
+    if (!vcs_check_pattern(near_fn + 0x1b, "E8 ?? ?? ?? ??")) return 0;
+    g_find_ped_addr = (uintptr_t)((intptr_t)(near_fn + 0x20) + (intptr_t)vcs_read_i32(near_fn + 0x1c));
+    if (!g_find_ped_addr) return 0;
+    if (!vcs_find_pattern_image(g_base, sig_engine, &engine_match)) return 0;
+    g_engine_global_addr = vcs_resolve_rip32(engine_match, 7, 3);
+    if (!vcs_find_pattern_image(g_base, sig_detail, &detail_match)) return 0;
+    g_detail_cutoff_addr = vcs_resolve_rip32(detail_match + 8, 7, 3);
+    if (!g_engine_global_addr || !g_detail_cutoff_addr) return 0;
+    g_water_radius_addr = radius;
+    g_water_near_addr = near_fn;
+    return 1;
+}
+
+static int install_new_tuning(void) {
+    const char *prologue = "40 55 57 48 81 EC F8 00 00 00";
+    void *t1 = NULL, *t2 = NULL;
+    if (!vcs_install_hook(g_base, g_water_radius_addr, prologue, (void *)&hook_water_radius_new, &t1)) return 0;
+    if (!vcs_install_hook(g_base, g_water_near_addr, prologue, (void *)&hook_water_near_new, &t2)) return 0;
+    g_detail_cutoff_ptr = (float *)g_detail_cutoff_addr;
     DWORD old;
     if (VirtualProtect(g_detail_cutoff_ptr, 4, PAGE_READWRITE, &old)) {
         /* keep writable so sync_water_tune can update it */
@@ -295,8 +337,8 @@ static void install_new_tuning(void) {
         g_detail_cutoff_ptr = NULL;
     }
     logline("new tuning hooks: radius=%p near=%p cutoff=%p", t1, t2, g_detail_cutoff_ptr);
+    return 1;
 }
-
 
 static void load_cfg(void) {
     char buf[1024];
@@ -411,17 +453,15 @@ static int is_water_raster(void *val) {
     if (!val) return 0;
     void **globals = (void **)(uintptr_t)val; // unused
     (void)globals;
-    return val == *(void **)(g_base + RVA_WATER_RASTER0) ||
-           val == *(void **)(g_base + RVA_WATER_RASTER1) ||
-           val == *(void **)(g_base + RVA_WATER_RASTER2) ||
-           val == *(void **)(g_base + RVA_WATER_RASTER3);
+    for (int i = 0; i < 4; i++)
+        if (g_water_raster_addr[i] && val == *(void **)g_water_raster_addr[i]) return 1;
+    return 0;
 }
 
 static int water_raster_index(void *val) {
     if (!val) return -1;
     for (int i = 0; i < 4; i++) {
-        uintptr_t rvas[4] = { RVA_WATER_RASTER0, RVA_WATER_RASTER1, RVA_WATER_RASTER2, RVA_WATER_RASTER3 };
-        if (val == *(void **)(g_base + rvas[i])) return i;
+        if (g_water_raster_addr[i] && val == *(void **)g_water_raster_addr[i]) return i;
     }
     return -1;
 }
@@ -555,7 +595,7 @@ static int maybe_begin_water(void *self) {
     ps_consts[5] = g_spec_power;
     ps_consts[6] = g_fresnel_strength;
     ps_consts[7] = g_ripple_strength;
-    float *cam = (float *)(g_base + RVA_CAMERA_GLOBAL + 0x30);
+    float *cam = (float *)(g_camera_global_addr + 0x30);
     ps_consts[8] = cam[0];
     ps_consts[9] = cam[1];
     ps_consts[10] = cam[2];
@@ -940,7 +980,7 @@ static DWORD WINAPI init_thread(LPVOID arg) {
     int dinput_hooked = 0;
     for (;;) {
         if (!engine_done) {
-            void *engine = *(void **)(g_base + RVA_ENGINE_GLOBAL);
+            void *engine = g_engine_global_addr ? *(void **)g_engine_global_addr : NULL;
             if (engine) {
                 void **slot = (void **)((uintptr_t)engine + 0xf0);
                 DWORD oldp;
@@ -1010,32 +1050,7 @@ static DWORD WINAPI init_thread(LPVOID arg) {
     return 0;
 }
 
-static void *make_trampoline(uintptr_t target, const unsigned char *expected, int len, void *hookfn) {
-    if (memcmp((const void*)target, expected, len) != 0) { logline("prologue mismatch at %llx", (unsigned long long)target); return NULL; }
-    void *tramp = NULL;
-    for (int i = 1; i < 0x800 && !tramp; i++) {
-        uintptr_t cand = (g_base - (uintptr_t)i * 0x100000) & ~0xffffULL;
-        void *p = VirtualAlloc((void*)cand, 0x1000, MEM_COMMIT|MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-        if (p) { tramp = p; break; }
-        cand = (g_base + (uintptr_t)i * 0x100000) & ~0xffffULL;
-        p = VirtualAlloc((void*)cand, 0x1000, MEM_COMMIT|MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-        if (p) { tramp = p; break; }
-    }
-    if (!tramp) return NULL;
-    unsigned char *t = (unsigned char*)tramp;
-    memcpy(t, (const void*)target, len);
-    t[len]=0xFF; t[len+1]=0x25; *(uint32_t*)(t+len+2)=0; *(uint64_t*)(t+len+6)=target+len;
-    unsigned char *relay = t + 0x60;
-    relay[0]=0xFF; relay[1]=0x25; *(uint32_t*)(relay+2)=0; *(uint64_t*)(relay+6)=(uintptr_t)hookfn;
-    DWORD old;
-    if (!VirtualProtect((void*)target, 16, PAGE_EXECUTE_READWRITE, &old)) return NULL;
-    unsigned char *p = (unsigned char*)target;
-    p[0]=0xE9; *(int32_t*)(p+1) = (int32_t)((uintptr_t)relay - (target+5));
-    for (int i=5;i<len;i++) p[i]=0x90;
-    VirtualProtect((void*)target, 16, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void*)target, 16);
-    return tramp;
-}
+
 
 __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
     g_base = ctx->base;
@@ -1043,9 +1058,20 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
     char *slash = strrchr(g_plugins_dir, '\\'); if (slash) *slash = 0;
     snprintf(g_cfg_path, sizeof(g_cfg_path), "%s\\plugins\\waterfx.cfg", g_plugins_dir);
     snprintf(g_log_path, sizeof(g_log_path), "%s\\plugins\\waterfx.log", g_plugins_dir);
-    if (ctx->binary_hash != EXPECTED_BINARY_HASH) return;
+    if (!resolve_addresses()) {
+        logline("waterfx address resolve failed");
+        return;
+    }
     load_cfg();
-    install_new_tuning();
+    if (!install_new_tuning()) {
+        logline("waterfx hook install failed");
+        return;
+    }
+    logline("waterfx resolved engine=%llx camera=%llx raster=%llx/%llx/%llx/%llx ped=%llx",
+            (unsigned long long)g_engine_global_addr, (unsigned long long)g_camera_global_addr,
+            (unsigned long long)g_water_raster_addr[0], (unsigned long long)g_water_raster_addr[1],
+            (unsigned long long)g_water_raster_addr[2], (unsigned long long)g_water_raster_addr[3],
+            (unsigned long long)g_find_ped_addr);
     logline("waterfx init ok");
     HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
     if (th) CloseHandle(th);
