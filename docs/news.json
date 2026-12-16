@@ -6,7 +6,10 @@
     "title_en": "Water FX",
     "text": "Плагин waterfx: шейдер воды и меню настроек по F8 — волны, цвета, прозрачность, дистанции детализации и радиусы воды.",
     "text_en": "The waterfx plugin: a water shader with an F8 settings menu for waves, colors, transparency, detail distances and water radii.",
-    "image": "waterfx.png"
+    "image": "waterfx.png",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/waterfx.dll",
+    "link": "Скачать waterfx.dll",
+    "link_en": "Download waterfx.dll"
   },
   {
     "date": "2026-12-16",
@@ -92,6 +95,9 @@
     "title_en": "Mod counter in the menu",
     "text": "Плагин modlist показывает, сколько плагинов загрузилось, в главном меню и на паузе.",
     "text_en": "The modlist plugin shows how many plugins loaded in the main and pause menus.",
-    "image": "screenshot.png"
+    "image": "screenshot.png",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/modlist.dll",
+    "link": "Скачать modlist.dll",
+    "link_en": "Download modlist.dll"
   }
 ]
