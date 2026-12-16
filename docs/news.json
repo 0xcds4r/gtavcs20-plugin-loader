@@ -3,23 +3,31 @@
     "date": "2026-12-16",
     "type": "release",
     "title": "Версия 0.5.2",
+    "title_en": "Version 0.5.2",
     "text": "Исправлен путь подключения waterfx при релизной сборке.",
+    "text_en": "Fixed the waterfx include path in the release build.",
     "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.2",
-    "link": "Открыть релиз"
+    "link": "Открыть релиз",
+    "link_en": "Open release"
   },
   {
     "date": "2026-12-16",
     "type": "plugin",
     "title": "Waterfx: курсор по F8",
+    "title_en": "Waterfx: F8 cursor",
     "text": "Исправлены курсор по F8 и DirectInput на fast fix exe.",
+    "text_en": "Fixed the F8 cursor and DirectInput on the fast fix exe.",
     "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.1",
-    "link": "Открыть релиз"
+    "link": "Открыть релиз",
+    "link_en": "Open release"
   },
   {
     "date": "2026-12-16",
     "type": "plugin",
     "title": "Счётчик модов в меню",
+    "title_en": "Mod counter in the menu",
     "text": "Плагин modlist показывает, сколько плагинов загрузилось, в главном меню и на паузе.",
+    "text_en": "The modlist plugin shows how many plugins loaded in the main and pause menus.",
     "image": "screenshot.png"
   }
 ]

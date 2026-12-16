@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Новости — gtavcs20-plugin-loader</title>
+<title>News — gtavcs20-plugin-loader</title>
 <link href="https://fonts.googleapis.com/css2?family=Marck+Script&family=Play:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#310545;--dark:#12001a;--pink:#e884b8;--cyan:#2af2f2;--pick:#f8ee98;--count:#fff200;--text:#f1e6f7}
@@ -11,7 +11,8 @@
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:17px/1.6 Play,"Trebuchet MS",sans-serif;padding:24px 20px 80px}
 #palms{position:fixed;inset:0;width:100%;height:100%;z-index:-1;fill:var(--dark);pointer-events:none}
 h1{font:400 clamp(2.4rem,7vw,4.2rem)/1.1 "Marck Script",cursive;color:var(--pink);margin:0 0 40px;text-shadow:4px 4px 0 var(--dark)}
-main,nav{max-width:680px;margin:0 auto}
+main,nav,#lang{max-width:680px;margin:0 auto}
+#lang{display:flex;justify-content:flex-end;gap:16px;margin-bottom:8px}
 nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 24px;margin-bottom:36px}
 button,summary,a{font:700 1rem Play,"Trebuchet MS",sans-serif;color:var(--cyan);text-shadow:2px 2px 0 var(--dark)}
 button{background:none;border:0;padding:6px 0;cursor:pointer;text-transform:uppercase}
@@ -30,9 +31,10 @@ time{display:block;font:400 .85rem Play,sans-serif;color:var(--pink);text-transf
 </head>
 <body>
 <svg id="palms" viewBox="0 0 1000 1000" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"></svg>
-<h1>Новости загрузчика</h1>
-<nav aria-label="Фильтр новостей"></nav>
-<main><p id="empty">Загрузка…</p></main>
+<div id="lang" role="group" aria-label="Language"></div>
+<h1 id="heading">Loader news</h1>
+<nav id="filters" aria-label="News filter"></nav>
+<main><p id="empty">Loading…</p></main>
 <p id="count" role="status"></p>
 <script>
 // Пальмовые листья: стебель по кривой и острые листочки вдоль него
@@ -49,28 +51,92 @@ for(const [x,y,cx,cy,ex,ey] of [[1040,330,800,60,510,150],[1040,330,780,260,560,
 }
 document.getElementById('palms').innerHTML=`<path d="${d}"/>`;
 
-const TYPES={all:'Все',release:'Релизы',plugin:'Плагины',news:'Разное'};
-const main=document.querySelector('main'), nav=document.querySelector('nav'), count=document.getElementById('count');
+const I18N={
+  en:{
+    title:'News — gtavcs20-plugin-loader',
+    heading:'Loader news',
+    types:{all:'All',release:'Releases',plugin:'Plugins',news:'Misc'},
+    loading:'Loading…',
+    empty:'No news in this section yet.',
+    more:'Read more',
+    error:'Failed to read news.json. Make sure the file is next to the page and is valid.',
+    count:(a,b)=>`News: ${a} / ${b}`,
+    locale:'en-US',
+    langLabel:'Language'
+  },
+  ru:{
+    title:'Новости — gtavcs20-plugin-loader',
+    heading:'Новости загрузчика',
+    types:{all:'Все',release:'Релизы',plugin:'Плагины',news:'Разное'},
+    loading:'Загрузка…',
+    empty:'В этом разделе пока нет новостей.',
+    more:'Подробнее',
+    error:'Не удалось прочитать news.json. Проверьте, что файл лежит рядом со страницей и в нём нет ошибок.',
+    count:(a,b)=>`Новости: ${a} / ${b}`,
+    locale:'ru-RU',
+    langLabel:'Язык'
+  }
+};
+
+const heading=document.getElementById('heading'), main=document.querySelector('main'),
+      nav=document.getElementById('filters'), count=document.getElementById('count'),
+      langBox=document.getElementById('lang');
 let items=[], filter='all';
+let lang=localStorage.getItem('lang')==='ru'?'ru':'en';
+const T=L=>I18N[L];
 const el=(tag,text,props)=>Object.assign(document.createElement(tag),{textContent:text||''},props);
 
+function localized(n,key){
+  const k=key+'_'+lang;
+  return (k in n && n[k]) ? n[k] : n[key];
+}
+
+function renderFilters(){
+  const t=T(lang);
+  nav.replaceChildren(...Object.entries(t.types).map(([value,label])=>
+    el('button',label,{type:'button',value,onclick(){filter=value;renderFilters();render();}})
+  ));
+}
+
+function renderLang(){
+  const t=T(lang);
+  langBox.setAttribute('aria-label',t.langLabel);
+  langBox.replaceChildren(...[['en','EN'],['ru','RU']].map(([value,label])=>
+    el('button',label,{type:'button',value,onclick(){lang=value;localStorage.setItem('lang',lang);applyLang();}})
+  ));
+}
+
+function applyLang(){
+  const t=T(lang);
+  document.documentElement.lang=lang;
+  document.title=t.title;
+  heading.textContent=t.heading;
+  langBox.setAttribute('aria-label',t.langLabel);
+  [...langBox.children].forEach(b=>b.setAttribute('aria-pressed',b.value===lang));
+  renderFilters();
+  render();
+}
+
 function render(){
+  const t=T(lang);
+  if(!items.length){
+    main.replaceChildren(el('p',t.loading,{id:'empty'}));
+    return;
+  }
   const list=items.filter(n=>filter==='all'||n.type===filter);
   main.replaceChildren(...list.map((n,i)=>{
-    const box=el('details','',{open:i===0}), head=el('summary',n.title), body=el('div',n.text,{className:'body'});
-    head.append(el('time',new Date(n.date+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}),{dateTime:n.date}));
-    if(n.image) body.append(el('img','',{src:n.image,alt:n.title,loading:'lazy'}));
-    if(n.url) body.append(el('br'),el('a',n.link||'Подробнее',{href:n.url}));
+    const title=localized(n,'title'), text=localized(n,'text'), link=localized(n,'link');
+    const box=el('details','',{open:i===0}), head=el('summary',title), body=el('div',text,{className:'body'});
+    head.append(el('time',new Date(n.date+'T00:00:00').toLocaleDateString(t.locale,{day:'numeric',month:'long',year:'numeric'}),{dateTime:n.date}));
+    if(n.image) body.append(el('img','',{src:n.image,alt:title,loading:'lazy'}));
+    if(n.url) body.append(el('br'),el('a',link||t.more,{href:n.url}));
     box.append(head,body);
     return box;
   }));
-  if(!list.length) main.append(el('p','В этом разделе пока нет новостей.',{id:'empty'}));
-  count.textContent=`News: ${list.length} / ${items.length}`;
+  if(!list.length) main.append(el('p',t.empty,{id:'empty'}));
+  count.textContent=t.count(list.length,items.length);
   [...nav.children].forEach(b=>b.setAttribute('aria-pressed',b.value===filter));
 }
-
-for(const [value,label] of Object.entries(TYPES))
-  nav.append(el('button',label,{type:'button',value,onclick(){filter=value;render()}}));
 
 // Стрелки вверх/вниз переключают пункты, как в меню игры
 addEventListener('keydown',e=>{
@@ -81,10 +147,13 @@ addEventListener('keydown',e=>{
   heads[(i+step+heads.length)%heads.length].focus();
 });
 
+renderLang();
+applyLang();
+
 fetch('news.json',{cache:'no-cache'})
   .then(r=>{if(!r.ok) throw new Error(r.status);return r.json()})
   .then(data=>{items=data.sort((a,b)=>b.date.localeCompare(a.date));render()})
-  .catch(()=>main.replaceChildren(el('p','Не удалось прочитать news.json. Проверьте, что файл лежит рядом со страницей и в нём нет ошибок.',{id:'empty'})));
+  .catch(()=>main.replaceChildren(el('p',T(lang).error,{id:'empty'})));
 </script>
 </body>
 </html>
