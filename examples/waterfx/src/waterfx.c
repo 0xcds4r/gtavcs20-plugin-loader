@@ -3,18 +3,22 @@
 #include <stdio.h>
 #include <string.h>
 #include <d3d9.h>
-#include "../../../include/vcsplugin.h"
+#include "../include/vcsplugin.h"
 #include "water_shaders.h"
 
 #define RVA_DEVICE_GLOBAL      0x1815670ULL
-#define RVA_ENGINE_GLOBAL      0x1816758ULL
-#define RVA_RWSTATESET         0x14e680ULL
-#define RVA_CAMERA_GLOBAL      0xe57d30ULL
-#define RVA_WATER_RASTER0      0x17fb4f8ULL
-#define RVA_WATER_RASTER1      0x1800628ULL
-#define RVA_WATER_RASTER2      0x1800638ULL
-#define RVA_WATER_RASTER3      0x1800640ULL
-#define EXPECTED_BINARY_HASH   0xdc7113d40747e2e1ULL
+#define RVA_ENGINE_GLOBAL      0x2562790ULL
+#define RVA_CAMERA_GLOBAL      0x19A5F80ULL
+#define RVA_WATER_RASTER0      0x2540808ULL
+#define RVA_WATER_RASTER1      0x2545938ULL
+#define RVA_WATER_RASTER2      0x2545948ULL
+#define RVA_WATER_RASTER3      0x2545950ULL
+#define RVA_FIND_PED           0x3B1A65ULL
+#define RVA_WATER_RADIUS_NEW   0x86EFF0ULL
+#define RVA_WATER_NEAR_NEW     0x86F0C0ULL
+#define RVA_DETAIL_CUTOFF_CONST 0xBA1140ULL
+#define RVA_GLOBAL_DETAIL_NEW  0xBA1140ULL
+#define EXPECTED_BINARY_HASH   0xadb46b9476471303ULL
 
 typedef void (__fastcall *EngineSetStateFn)(int state, void *value);
 typedef HRESULT (WINAPI *DrawPrimFn)(void *self, D3DPRIMITIVETYPE type, UINT startVertex, UINT primCount);
@@ -48,6 +52,9 @@ typedef void (__fastcall *DrawSlotFn)(void *slot);
 typedef void (__fastcall *SetGameCursorFn)(float *pos);
 typedef void *(__fastcall *FindPedFn)(void);
 
+static void *make_trampoline(uintptr_t target, const unsigned char *expected, int len, void *hookfn);
+static void patch_slot(void **vtbl, int slot, void *newfn, void **oldfn);
+static void patch_device(void *dev);
 static uintptr_t g_base;
 static char g_plugins_dir[MAX_PATH];
 static char g_cfg_path[MAX_PATH];
@@ -147,6 +154,8 @@ typedef struct {
     float height_min, height_max;
 } WaterTune;
 static WaterTune *g_wt;
+static float *g_detail_cutoff_ptr;
+static int g_new_build;
 
 static int redirect_rip_load(uintptr_t instr, int disp_off, int instr_len, uint32_t expected_disp, const void *dst) {
     if (*(int32_t *)(instr + disp_off) != (int32_t)expected_disp) return 0;
@@ -234,7 +243,51 @@ static void sync_water_tune(void) {
     g_wt->alpha_slope = g_w_alpha_slope < 0.0001f ? 0.0001f : g_w_alpha_slope;
     g_wt->height_min = g_w_height_min;
     g_wt->height_max = g_w_height_max < g_w_height_min ? g_w_height_min : g_w_height_max;
+    if (g_detail_cutoff_ptr) {
+        float dr2 = g_w_detail_radius < 10.0f ? 10.0f : g_w_detail_radius;
+        *g_detail_cutoff_ptr = dr2 * dr2;
+    }
 }
+
+static float __fastcall hook_water_radius_new(void) {
+    float h = *(float *)(g_base + RVA_CAMERA_GLOBAL + 0x38);
+    float base = g_w_radius_base, mx = g_w_radius_max;
+    float hmin = g_w_height_min, hmax = g_w_height_max;
+    float scale = g_w_height_scale, range = g_w_height_range;
+    if (hmin < 0.0f) hmin = 0.0f;
+    if (hmax < hmin) hmax = hmin;
+    if (range < 1.0f) range = 1.0f;
+    if (mx < base) mx = base;
+    if (h < hmin) return base;
+    if (h <= hmax) return (h - hmin) * scale / range + base;
+    return mx;
+}
+
+static float __fastcall hook_water_near_new(void) {
+    FindPedFn findped = (FindPedFn)(g_base + RVA_FIND_PED);
+    void *ped = findped ? findped() : 0;
+    if (ped) {
+        int st = *(int *)((char *)ped + 864);
+        if (st == 1 || st == 6) return g_w_near_boat;
+    }
+    return g_w_near_radius;
+}
+
+static void install_new_tuning(void) {
+    unsigned char e1[10] = {0x40,0x55,0x57,0x48,0x81,0xec,0xf8,0x00,0x00,0x00};
+    unsigned char e2[10] = {0x40,0x55,0x57,0x48,0x81,0xec,0xf8,0x00,0x00,0x00};
+    void *t1 = make_trampoline(g_base + RVA_WATER_RADIUS_NEW, e1, 10, (void *)&hook_water_radius_new);
+    void *t2 = make_trampoline(g_base + RVA_WATER_NEAR_NEW, e2, 10, (void *)&hook_water_near_new);
+    g_detail_cutoff_ptr = (float *)(g_base + RVA_GLOBAL_DETAIL_NEW);
+    DWORD old;
+    if (VirtualProtect(g_detail_cutoff_ptr, 4, PAGE_READWRITE, &old)) {
+        /* keep writable so sync_water_tune can update it */
+    } else {
+        g_detail_cutoff_ptr = NULL;
+    }
+    logline("new tuning hooks: radius=%p near=%p cutoff=%p", t1, t2, g_detail_cutoff_ptr);
+}
+
 
 static void load_cfg(void) {
     char buf[1024];
@@ -678,17 +731,6 @@ static void maybe_capture_before_player(void *self) {
 
 static HRESULT WINAPI hook_endscene(void *self) {
     static unsigned frame_count;
-    g_ped_pos_valid = 0;
-    if (!g_find_ped_dbg) g_find_ped_dbg = (FindPedFn)(g_base + 0x10f980ULL);
-    if (g_find_ped_dbg) {
-        void *ped = g_find_ped_dbg();
-        if (ped) {
-            memcpy(&g_ped_x, (char *)ped + 0x38, 4);
-            memcpy(&g_ped_y, (char *)ped + 0x3c, 4);
-            memcpy(&g_ped_z, (char *)ped + 0x40, 4);
-            g_ped_pos_valid = 1;
-        }
-    }
     sync_water_tune();
     if ((++frame_count & 15) == 0) check_cfg_reload();
     if (wfx_menu_open() && g_set_game_cursor) {
@@ -714,6 +756,63 @@ static HRESULT WINAPI hook_reset(void *self, D3DPRESENT_PARAMETERS *pp) {
     return hr;
 }
 
+typedef void *(WINAPI *Direct3DCreate9Fn)(UINT sdkver);
+typedef HRESULT (WINAPI *CreateDeviceFn2)(void *self, UINT adapter, D3DDEVTYPE devtype, HWND hwnd, DWORD flags, D3DPRESENT_PARAMETERS *pp, void **device);
+static Direct3DCreate9Fn g_orig_d3dcreate9;
+static CreateDeviceFn2 g_orig_createdevice2;
+static int g_device_ready;
+
+
+static HRESULT WINAPI hook_createdevice2(void *self, UINT adapter, D3DDEVTYPE devtype, HWND hwnd, DWORD flags, D3DPRESENT_PARAMETERS *pp, void **device) {
+    HRESULT hr = g_orig_createdevice2(self, adapter, devtype, hwnd, flags, pp, device);
+    if (SUCCEEDED(hr) && device && *device) {
+        g_dev = *device;
+        if (!g_device_ready) { g_device_ready = 1; patch_device(g_dev); }
+    }
+    return hr;
+}
+
+static void * WINAPI hook_d3dcreate9(UINT sdkver) {
+    void *obj = g_orig_d3dcreate9(sdkver);
+    if (obj) {
+        void **vt = *(void ***)obj;
+        if (vt && vt[16] != (void *)&hook_createdevice2)
+            patch_slot(vt, 16, (void *)&hook_createdevice2, (void **)&g_orig_createdevice2);
+    }
+    return obj;
+}
+
+static void install_d3d_iat_hook(void) {
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(g_base + (uintptr_t)dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+    IMAGE_DATA_DIRECTORY *imp = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    IMAGE_IMPORT_DESCRIPTOR *desc = (IMAGE_IMPORT_DESCRIPTOR *)(g_base + imp->VirtualAddress);
+    for (; desc->Name; desc++) {
+        const char *dll = (const char *)(g_base + desc->Name);
+        if (_stricmp(dll, "d3d9.dll") != 0) continue;
+        IMAGE_THUNK_DATA64 *orig = (IMAGE_THUNK_DATA64 *)(g_base + desc->OriginalFirstThunk);
+        IMAGE_THUNK_DATA64 *iat = (IMAGE_THUNK_DATA64 *)(g_base + desc->FirstThunk);
+        for (; orig && orig->u1.AddressOfData; orig++, iat++) {
+            if (IMAGE_SNAP_BY_ORDINAL64(orig->u1.Ordinal)) continue;
+            IMAGE_IMPORT_BY_NAME *ibn = (IMAGE_IMPORT_BY_NAME *)(g_base + orig->u1.AddressOfData);
+            if (strcmp((const char *)ibn->Name, "Direct3DCreate9") == 0) {
+                DWORD old;
+                if (VirtualProtect(&iat->u1.Function, sizeof(void *), PAGE_EXECUTE_READWRITE, &old)) {
+                    g_orig_d3dcreate9 = (Direct3DCreate9Fn)(void *)iat->u1.Function;
+                    iat->u1.Function = (uintptr_t)&hook_d3dcreate9;
+                    VirtualProtect(&iat->u1.Function, sizeof(void *), old, &old);
+                    FlushInstructionCache(GetCurrentProcess(), &iat->u1.Function, sizeof(void *));
+                    logline("d3d9 Direct3DCreate9 IAT hooked orig=%p", g_orig_d3dcreate9);
+                }
+                return;
+            }
+        }
+    }
+    logline("d3d9 Direct3DCreate9 import not found");
+}
+
 static void patch_slot(void **vtbl, int slot, void *newfn, void **oldfn) {
     DWORD old, tmp;
     VirtualProtect(&vtbl[slot], sizeof(void *), PAGE_EXECUTE_READWRITE, &old);
@@ -722,9 +821,49 @@ static void patch_slot(void **vtbl, int slot, void *newfn, void **oldfn) {
     VirtualProtect(&vtbl[slot], sizeof(void *), old, &tmp);
 }
 
+static void patch_device(void *dev) {
+    void **vtbl = *(void ***)dev;
+    if (!vtbl) return;
+    g_dev = dev;
+    g_get_texture = (GetTextureFn)vtbl[64];
+    g_get_ps = (GetShaderFn)vtbl[108];
+    g_get_vs = (GetShaderFn)vtbl[93];
+    g_set_ps = (SetShaderFn)vtbl[107];
+    g_set_vs = (SetShaderFn)vtbl[92];
+    g_set_ps_const = (SetConstFn)vtbl[109];
+    g_get_ps_const = (GetConstFn)vtbl[110];
+    g_get_rt = (GetRenderTargetFn)vtbl[38];
+    g_create_tex = (CreateTextureFn)vtbl[23];
+    g_stretch_rect = (StretchRectFn)vtbl[34];
+    g_set_tex2 = (SetTextureFn2)vtbl[65];
+    g_set_samp = (SetSamplerStateFn)vtbl[69];
+    g_set_vs_const_hw = (SetConstFn)vtbl[94];
+    g_get_vs_const_hw = (GetConstFn)vtbl[95];
+    patch_slot(vtbl, 81, (void *)&hook_drawprim, (void **)&g_orig_drawprim);
+    patch_slot(vtbl, 82, (void *)&hook_drawidx, (void **)&g_orig_drawidx);
+    patch_slot(vtbl, 83, (void *)&hook_drawprimup, (void **)&g_orig_drawprimup);
+    patch_slot(vtbl, 84, (void *)&hook_drawidxup, (void **)&g_orig_drawidxup);
+    CreatePSFn cps = (CreatePSFn)vtbl[106];
+    CreateVSFn cvs = (CreateVSFn)vtbl[91];
+    HRESULT hrps = E_FAIL, hrvs = E_FAIL;
+    if (cps) hrps = cps(dev, (const DWORD *)g_water_ps_code, &g_water_ps);
+    if (cvs) hrvs = cvs(dev, (const DWORD *)g_water_vs_code, &g_water_vs);
+    logline("shaders ps_hr=0x%lx vs_hr=0x%lx ps=%p vs=%p", (unsigned long)hrps, (unsigned long)hrvs, g_water_ps, g_water_vs);
+    patch_slot(vtbl, 42, (void *)&hook_endscene, (void **)&g_orig_endscene);
+    patch_slot(vtbl, 16, (void *)&hook_reset, (void **)&g_orig_reset);
+    D3DDEVICE_CREATION_PARAMETERS cp;
+    memset(&cp, 0, sizeof(cp));
+    HRESULT cphr = ((GetCreationParamsFn)vtbl[9])(dev, &cp);
+    logline("creation params hr=0x%lx hwnd=%p", (unsigned long)cphr, cp.hFocusWindow);
+    if (SUCCEEDED(cphr) && cp.hFocusWindow) wfx_ui_init(cp.hFocusWindow, dev);
+    InterlockedExchange(&g_patched, 1);
+    logline("device patched dev=%p ps=%p vs=%p", dev, g_water_ps, g_water_vs);
+}
+
 static DWORD WINAPI init_thread(LPVOID arg) {
     (void)arg;
     int engine_done = 0;
+    int d3d_hooked = 0;
     for (;;) {
         if (!engine_done) {
             void *engine = *(void **)(g_base + RVA_ENGINE_GLOBAL);
@@ -741,79 +880,27 @@ static DWORD WINAPI init_thread(LPVOID arg) {
                 }
             }
         }
-        if (g_patched == 0) {
-            void *dev = *(void **)(g_base + RVA_DEVICE_GLOBAL);
-            if (dev && dev != (void *)0xffffffffffffffffULL) {
-                void **vtbl = *(void ***)dev;
-                if (vtbl) {
-                    g_dev = dev;
-                    g_get_texture = (GetTextureFn)vtbl[64];
-                    g_get_ps = (GetShaderFn)vtbl[108];
-                    g_get_vs = (GetShaderFn)vtbl[93];
-                    g_set_ps = (SetShaderFn)vtbl[107];
-                    g_set_vs = (SetShaderFn)vtbl[92];
-                    g_set_ps_const = (SetConstFn)vtbl[109];
-                    g_set_vs_const_hw = (SetConstFn)vtbl[94];
-                    g_get_vs_const_hw = (GetConstFn)vtbl[95];
-                    g_get_ps_const = (GetConstFn)vtbl[110];
-                    g_get_rt = (GetRenderTargetFn)vtbl[38];
-                    g_create_tex = (CreateTextureFn)vtbl[23];
-                    g_stretch_rect = (StretchRectFn)vtbl[34];
-                    g_set_tex2 = (SetTextureFn2)vtbl[65];
-                    g_set_samp = (SetSamplerStateFn)vtbl[69];
-                    patch_slot(vtbl, 81, (void *)&hook_drawprim, (void **)&g_orig_drawprim);
-                    patch_slot(vtbl, 82, (void *)&hook_drawidx, (void **)&g_orig_drawidx);
-                    patch_slot(vtbl, 83, (void *)&hook_drawprimup, (void **)&g_orig_drawprimup);
-                    patch_slot(vtbl, 84, (void *)&hook_drawidxup, (void **)&g_orig_drawidxup);
-                    // create shaders using device vtable slots 106 (pixel) and 91 (vertex)
-                    CreatePSFn cps = (CreatePSFn)vtbl[106];
-                    CreateVSFn cvs = (CreateVSFn)vtbl[91];
-                    HRESULT hrps = E_FAIL, hrvs = E_FAIL;
-                    if (cps) hrps = cps(dev, (const DWORD *)g_water_ps_code, &g_water_ps);
-                    if (cvs) hrvs = cvs(dev, (const DWORD *)g_water_vs_code, &g_water_vs);
-                    logline("shaders ps_hr=0x%lx vs_hr=0x%lx ps=%p vs=%p", (unsigned long)hrps, (unsigned long)hrvs, g_water_ps, g_water_vs);
-                    patch_slot(vtbl, 42, (void *)&hook_endscene, (void **)&g_orig_endscene);
-                    patch_slot(vtbl, 16, (void *)&hook_reset, (void **)&g_orig_reset);
-                    D3DDEVICE_CREATION_PARAMETERS cp;
-                    memset(&cp, 0, sizeof(cp));
-                    HRESULT cphr = ((GetCreationParamsFn)vtbl[9])(dev, &cp);
-                    logline("creation params hr=0x%lx hwnd=%p", (unsigned long)cphr, cp.hFocusWindow);
-                    if (SUCCEEDED(cphr) && cp.hFocusWindow) wfx_ui_init(cp.hFocusWindow, dev);
-                    InterlockedExchange(&g_patched, 1);
-                    logline("device patched dev=%p ps=%p vs=%p", dev, g_water_ps, g_water_vs);
-                }
-                }
-        }
-        {
-            void *root = *(void **)(g_base + 0x1802de0ULL);
-            if (root && g_dinput_patched == 0) {
-                logline("dinput root=%p p20=%p p28=%p p30=%p p38=%p", root,
-                    *(void **)((char *)root + 0x20), *(void **)((char *)root + 0x28),
-                    *(void **)((char *)root + 0x30), *(void **)((char *)root + 0x38));
-                InterlockedExchange(&g_dinput_patched, 1);
-            }
-            if (root) {
-                void *devs[3] = { *(void **)((char *)root + 0x28), *(void **)((char *)root + 0x30), *(void **)((char *)root + 0x38) };
-                for (int i = 0; i < 3; i++) {
-                    void *d = devs[i];
-                    if (!d || d == (void *)-1) continue;
-                    void **dt = *(void ***)d;
-                    if (!dt) continue;
-                    if (dt[9] != (void *)&hook_getdevstate) {
-                        DWORD op;
-                        if (VirtualProtect(&dt[9], sizeof(void *) * 2, PAGE_EXECUTE_READWRITE, &op)) {
-                            if (!g_orig_getdevstate) g_orig_getdevstate = (GetDevStateFn)dt[9];
-                            if (!g_orig_getdevdata) g_orig_getdevdata = (GetDevDataFn)dt[10];
-                            dt[9] = (void *)&hook_getdevstate;
-                            dt[10] = (void *)&hook_getdevdata;
-                            VirtualProtect(&dt[9], sizeof(void *) * 2, op, &op);
-                            FlushInstructionCache(GetCurrentProcess(), &dt[9], sizeof(void *) * 2);
-                            logline("dinput device[%d] vtable patched obj=%p vtbl=%p", i, d, dt);
-                        }
+        if (!d3d_hooked) {
+            if (!g_orig_d3dcreate9) {
+                install_d3d_iat_hook();
+            } else {
+                HMODULE h9 = GetModuleHandleA("d3d9.dll");
+                int ok = 1;
+                if (!h9) ok = 0;
+                else {
+                    IMAGE_DOS_HEADER *d = (IMAGE_DOS_HEADER *)h9;
+                    IMAGE_NT_HEADERS64 *n = (IMAGE_NT_HEADERS64 *)((char *)h9 + d->e_lfanew);
+                    uintptr_t fn = (uintptr_t)g_orig_d3dcreate9;
+                    if (fn < (uintptr_t)h9 || fn >= (uintptr_t)h9 + n->OptionalHeader.SizeOfImage) {
+                        /* IAT was unresolved when first read: re-read by parsing again */
+                        g_orig_d3dcreate9 = NULL;
+                        ok = 0;
                     }
                 }
+                if (ok) { d3d_hooked = 1; }
             }
         }
+        if (engine_done && d3d_hooked) break;
         Sleep(25);
     }
     return 0;
@@ -854,18 +941,7 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
     snprintf(g_log_path, sizeof(g_log_path), "%s\\plugins\\waterfx.log", g_plugins_dir);
     if (ctx->binary_hash != EXPECTED_BINARY_HASH) return;
     load_cfg();
-    install_water_tune();
-    g_set_game_cursor = (SetGameCursorFn)(g_base + 0x140223e20ULL - 0x140000000ULL);
-    {
-        unsigned char exp[15] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xec,0x20};
-        void *tr = make_trampoline(g_base + 0x140205d70ULL - 0x140000000ULL, exp, 15, (void *)&hook_texsetup);
-        if (tr) g_orig_texsetup = (TexSetupFn)tr;
-        else logline("texsetup hook failed");
-        unsigned char exp2[12] = {0x48,0x83,0xec,0x28,0x48,0x8b,0x09,0x48,0x85,0xc9,0x74,0x16};
-        void *tr2 = make_trampoline(g_base + 0x140205d30ULL - 0x140000000ULL, exp2, 12, (void *)&hook_drawslot);
-        if (tr2) g_orig_drawslot = (DrawSlotFn)tr2;
-        else logline("drawslot hook failed");
-    }
+    install_new_tuning();
     logline("waterfx init ok");
     HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
     if (th) CloseHandle(th);
