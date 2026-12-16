@@ -51,6 +51,10 @@ typedef void (__fastcall *TexSetupFn)(void *slot, const char *name, const char *
 typedef void (__fastcall *DrawSlotFn)(void *slot);
 typedef void (__fastcall *SetGameCursorFn)(float *pos);
 typedef void *(__fastcall *FindPedFn)(void);
+typedef HRESULT (WINAPI *DirectInput8CreateFn)(HINSTANCE, DWORD, const void *, void **, void *);
+typedef HRESULT (WINAPI *DICreateDeviceFn)(void *self, const void *rguid, void **out, void *unk);
+typedef HRESULT (WINAPI *DIGetDeviceStateFn)(void *self, DWORD cbData, void *data);
+typedef HRESULT (WINAPI *DIGetDeviceDataFn)(void *self, DWORD cbObjectData, void *data, DWORD *pdwInOut, DWORD flags);
 
 static void *make_trampoline(uintptr_t target, const unsigned char *expected, int len, void *hookfn);
 static void patch_slot(void **vtbl, int slot, void *newfn, void **oldfn);
@@ -75,6 +79,13 @@ static EndSceneFn g_orig_endscene;
 static ResetFn g_orig_reset;
 static GetDevStateFn g_orig_getdevstate;
 static GetDevDataFn g_orig_getdevdata;
+static DirectInput8CreateFn g_orig_dinputcreate;
+static DICreateDeviceFn g_orig_dicreatedevice;
+static uintptr_t *g_dinput_iat_slot;
+static void **g_di_vtbls[8];
+static DIGetDeviceStateFn g_di_orig_state[8];
+static DIGetDeviceDataFn g_di_orig_data[8];
+static int g_di_vtbl_count;
 static volatile long g_dinput_patched;
 static TexSetupFn g_orig_texsetup;
 static DrawSlotFn g_orig_drawslot;
@@ -140,10 +151,7 @@ static void logline(const char *fmt, ...) {
 }
 
 void wfx_game_get_cursor(float *x, float *y) {
-    void *root = *(void **)(g_base + 0x1802de0ULL);
-    if (!root) { *x = 0; *y = 0; return; }
-    float *p = (float *)((char *)root + 0x14);
-    *x = p[0]; *y = p[1];
+    *x = 0; *y = 0;
 }
 
 typedef struct {
@@ -623,8 +631,15 @@ static HRESULT WINAPI hook_drawidxup(void *self, D3DPRIMITIVETYPE type, UINT min
     return hr;
 }
 
+static int di_vtbl_index(void *self) {
+    void **vt = self ? *(void ***)self : NULL;
+    for (int i = 0; i < g_di_vtbl_count; i++) if (g_di_vtbls[i] == vt) return i;
+    return -1;
+}
+
 static HRESULT WINAPI hook_getdevstate(void *self, DWORD cbData, void *data) {
-    HRESULT hr = g_orig_getdevstate(self, cbData, data);
+    int idx = di_vtbl_index(self);
+    HRESULT hr = idx >= 0 && g_di_orig_state[idx] ? g_di_orig_state[idx](self, cbData, data) : E_FAIL;
     if (SUCCEEDED(hr) && wfx_menu_open() && data) {
         if (cbData <= 64 && cbData >= 12) {
             LONG *st = (LONG *)data;
@@ -643,8 +658,47 @@ static HRESULT WINAPI hook_getdevstate(void *self, DWORD cbData, void *data) {
 }
 
 static HRESULT WINAPI hook_getdevdata(void *self, DWORD cbObjectData, void *data, DWORD *pdwInOut, DWORD flags) {
-    HRESULT hr = g_orig_getdevdata(self, cbObjectData, data, pdwInOut, flags);
+    int idx = di_vtbl_index(self);
+    HRESULT hr = idx >= 0 && g_di_orig_data[idx] ? g_di_orig_data[idx](self, cbObjectData, data, pdwInOut, flags) : E_FAIL;
     if (SUCCEEDED(hr) && wfx_menu_open() && pdwInOut) *pdwInOut = 0;
+    return hr;
+}
+
+static void patch_dinput_device(void *dev) {
+    if (!dev || dev == (void *)-1) return;
+    void **dt = *(void ***)dev;
+    if (!dt) return;
+    if (dt[9] == (void *)&hook_getdevstate) return;
+    if (g_di_vtbl_count >= 8) return;
+    int idx = g_di_vtbl_count;
+    DWORD old;
+    if (!VirtualProtect(&dt[9], sizeof(void *) * 2, PAGE_EXECUTE_READWRITE, &old)) return;
+    g_di_vtbls[idx] = dt;
+    g_di_orig_state[idx] = (DIGetDeviceStateFn)dt[9];
+    g_di_orig_data[idx] = (DIGetDeviceDataFn)dt[10];
+    dt[9] = (void *)&hook_getdevstate;
+    dt[10] = (void *)&hook_getdevdata;
+    VirtualProtect(&dt[9], sizeof(void *) * 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), &dt[9], sizeof(void *) * 2);
+    g_di_vtbl_count++;
+    if (!g_orig_getdevstate) g_orig_getdevstate = (GetDevStateFn)g_di_orig_state[idx];
+    if (!g_orig_getdevdata) g_orig_getdevdata = (GetDevDataFn)g_di_orig_data[idx];
+    logline("dinput device[%d] vtable patched obj=%p vtbl=%p", idx, dev, dt);
+}
+
+static HRESULT WINAPI hook_dicreatedevice(void *self, const void *rguid, void **out, void *unk) {
+    HRESULT hr = g_orig_dicreatedevice ? g_orig_dicreatedevice(self, rguid, out, unk) : E_FAIL;
+    if (SUCCEEDED(hr) && out && *out) patch_dinput_device(*out);
+    return hr;
+}
+
+static HRESULT WINAPI hook_dinputcreate(HINSTANCE hinst, DWORD ver, const void *riid, void **out, void *unk) {
+    HRESULT hr = g_orig_dinputcreate ? g_orig_dinputcreate(hinst, ver, riid, out, unk) : E_FAIL;
+    if (SUCCEEDED(hr) && out && *out && !g_orig_dicreatedevice) {
+        void **vt = *(void ***)*out;
+        if (vt && vt[3] != (void *)&hook_dicreatedevice)
+            patch_slot(vt, 3, (void *)&hook_dicreatedevice, (void **)&g_orig_dicreatedevice);
+    }
     return hr;
 }
 
@@ -774,19 +828,20 @@ static HRESULT WINAPI hook_createdevice2(void *self, UINT adapter, D3DDEVTYPE de
 
 static void * WINAPI hook_d3dcreate9(UINT sdkver) {
     void *obj = g_orig_d3dcreate9(sdkver);
-    if (obj) {
+    if (obj && !g_orig_createdevice2) {
         void **vt = *(void ***)obj;
-        if (vt && vt[16] != (void *)&hook_createdevice2)
-            patch_slot(vt, 16, (void *)&hook_createdevice2, (void **)&g_orig_createdevice2);
+        if (vt) patch_slot(vt, 16, (void *)&hook_createdevice2, (void **)&g_orig_createdevice2);
     }
     return obj;
 }
 
-static void install_d3d_iat_hook(void) {
+static uintptr_t *g_d3d_iat_slot;
+
+static int find_d3d_iat_slot(void) {
     IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_base;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
     IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(g_base + (uintptr_t)dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
     IMAGE_DATA_DIRECTORY *imp = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     IMAGE_IMPORT_DESCRIPTOR *desc = (IMAGE_IMPORT_DESCRIPTOR *)(g_base + imp->VirtualAddress);
     for (; desc->Name; desc++) {
@@ -798,19 +853,36 @@ static void install_d3d_iat_hook(void) {
             if (IMAGE_SNAP_BY_ORDINAL64(orig->u1.Ordinal)) continue;
             IMAGE_IMPORT_BY_NAME *ibn = (IMAGE_IMPORT_BY_NAME *)(g_base + orig->u1.AddressOfData);
             if (strcmp((const char *)ibn->Name, "Direct3DCreate9") == 0) {
-                DWORD old;
-                if (VirtualProtect(&iat->u1.Function, sizeof(void *), PAGE_EXECUTE_READWRITE, &old)) {
-                    g_orig_d3dcreate9 = (Direct3DCreate9Fn)(void *)iat->u1.Function;
-                    iat->u1.Function = (uintptr_t)&hook_d3dcreate9;
-                    VirtualProtect(&iat->u1.Function, sizeof(void *), old, &old);
-                    FlushInstructionCache(GetCurrentProcess(), &iat->u1.Function, sizeof(void *));
-                    logline("d3d9 Direct3DCreate9 IAT hooked orig=%p", g_orig_d3dcreate9);
-                }
-                return;
+                g_d3d_iat_slot = (uintptr_t *)&iat->u1.Function;
+                return 1;
             }
         }
     }
-    logline("d3d9 Direct3DCreate9 import not found");
+    return 0;
+}
+
+static int find_dinput_iat_slot(void) {
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
+    IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(g_base + (uintptr_t)dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
+    IMAGE_DATA_DIRECTORY *imp = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    IMAGE_IMPORT_DESCRIPTOR *desc = (IMAGE_IMPORT_DESCRIPTOR *)(g_base + imp->VirtualAddress);
+    for (; desc->Name; desc++) {
+        const char *dll = (const char *)(g_base + desc->Name);
+        if (_stricmp(dll, "dinput8.dll") != 0) continue;
+        IMAGE_THUNK_DATA64 *orig = (IMAGE_THUNK_DATA64 *)(g_base + desc->OriginalFirstThunk);
+        IMAGE_THUNK_DATA64 *iat = (IMAGE_THUNK_DATA64 *)(g_base + desc->FirstThunk);
+        for (; orig && orig->u1.AddressOfData; orig++, iat++) {
+            if (IMAGE_SNAP_BY_ORDINAL64(orig->u1.Ordinal)) continue;
+            IMAGE_IMPORT_BY_NAME *ibn = (IMAGE_IMPORT_BY_NAME *)(g_base + orig->u1.AddressOfData);
+            if (strcmp((const char *)ibn->Name, "DirectInput8Create") == 0) {
+                g_dinput_iat_slot = (uintptr_t *)&iat->u1.Function;
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 static void patch_slot(void **vtbl, int slot, void *newfn, void **oldfn) {
@@ -864,6 +936,7 @@ static DWORD WINAPI init_thread(LPVOID arg) {
     (void)arg;
     int engine_done = 0;
     int d3d_hooked = 0;
+    int dinput_hooked = 0;
     for (;;) {
         if (!engine_done) {
             void *engine = *(void **)(g_base + RVA_ENGINE_GLOBAL);
@@ -881,26 +954,56 @@ static DWORD WINAPI init_thread(LPVOID arg) {
             }
         }
         if (!d3d_hooked) {
-            if (!g_orig_d3dcreate9) {
-                install_d3d_iat_hook();
-            } else {
+            if (!g_d3d_iat_slot) find_d3d_iat_slot();
+            if (g_d3d_iat_slot) {
+                uintptr_t cur = *g_d3d_iat_slot;
                 HMODULE h9 = GetModuleHandleA("d3d9.dll");
-                int ok = 1;
-                if (!h9) ok = 0;
-                else {
+                int plausible = 0;
+                if (h9 && cur) {
                     IMAGE_DOS_HEADER *d = (IMAGE_DOS_HEADER *)h9;
                     IMAGE_NT_HEADERS64 *n = (IMAGE_NT_HEADERS64 *)((char *)h9 + d->e_lfanew);
-                    uintptr_t fn = (uintptr_t)g_orig_d3dcreate9;
-                    if (fn < (uintptr_t)h9 || fn >= (uintptr_t)h9 + n->OptionalHeader.SizeOfImage) {
-                        /* IAT was unresolved when first read: re-read by parsing again */
-                        g_orig_d3dcreate9 = NULL;
-                        ok = 0;
-                    }
+                    if (cur >= (uintptr_t)h9 && cur < (uintptr_t)h9 + n->OptionalHeader.SizeOfImage) plausible = 1;
+                    else if (cur < (uintptr_t)g_base || cur >= (uintptr_t)g_base + 0x3000000ULL) plausible = 1;
                 }
-                if (ok) { d3d_hooked = 1; }
+                if (plausible) {
+                    DWORD old;
+                    if (VirtualProtect(g_d3d_iat_slot, sizeof(void *), PAGE_EXECUTE_READWRITE, &old)) {
+                        g_orig_d3dcreate9 = (Direct3DCreate9Fn)cur;
+                        *g_d3d_iat_slot = (uintptr_t)&hook_d3dcreate9;
+                        VirtualProtect(g_d3d_iat_slot, sizeof(void *), old, &old);
+                        FlushInstructionCache(GetCurrentProcess(), g_d3d_iat_slot, sizeof(void *));
+                        logline("d3d9 Direct3DCreate9 IAT hooked orig=%p", g_orig_d3dcreate9);
+                    }
+                    d3d_hooked = 1;
+                }
             }
         }
-        if (engine_done && d3d_hooked) break;
+        if (!dinput_hooked) {
+            if (!g_dinput_iat_slot) find_dinput_iat_slot();
+            if (g_dinput_iat_slot) {
+                uintptr_t cur = *g_dinput_iat_slot;
+                HMODULE h8 = GetModuleHandleA("dinput8.dll");
+                int plausible = 0;
+                if (h8 && cur) {
+                    IMAGE_DOS_HEADER *d = (IMAGE_DOS_HEADER *)h8;
+                    IMAGE_NT_HEADERS64 *n = (IMAGE_NT_HEADERS64 *)((char *)h8 + d->e_lfanew);
+                    if (cur >= (uintptr_t)h8 && cur < (uintptr_t)h8 + n->OptionalHeader.SizeOfImage) plausible = 1;
+                    else if (cur < (uintptr_t)g_base || cur >= (uintptr_t)g_base + 0x3000000ULL) plausible = 1;
+                }
+                if (plausible) {
+                    DWORD old;
+                    if (VirtualProtect(g_dinput_iat_slot, sizeof(void *), PAGE_EXECUTE_READWRITE, &old)) {
+                        g_orig_dinputcreate = (DirectInput8CreateFn)cur;
+                        *g_dinput_iat_slot = (uintptr_t)&hook_dinputcreate;
+                        VirtualProtect(g_dinput_iat_slot, sizeof(void *), old, &old);
+                        FlushInstructionCache(GetCurrentProcess(), g_dinput_iat_slot, sizeof(void *));
+                        logline("dinput8 DirectInput8Create IAT hooked orig=%p", g_orig_dinputcreate);
+                    }
+                    dinput_hooked = 1;
+                }
+            }
+        }
+        if (engine_done && d3d_hooked && dinput_hooked) break;
         Sleep(25);
     }
     return 0;
