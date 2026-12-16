@@ -1,5 +1,27 @@
 [
   {
+    "date": "2026-12-17",
+    "type": "release",
+    "title": "Версия 0.5.5",
+    "title_en": "Version 0.5.5",
+    "text": "Добавлен плагин affinity: поднимает приоритет процесса и всех потоков игры (HIGH_PRIORITY_CLASS / THREAD_PRIORITY_HIGHEST) и периодически переприменяет его.",
+    "text_en": "Added the affinity plugin: raises process and thread priorities (HIGH_PRIORITY_CLASS / THREAD_PRIORITY_HIGHEST) and reapplies them periodically.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.5",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "plugin",
+    "title": "Affinity Boost",
+    "title_en": "Affinity Boost",
+    "text": "Плагин affinity поднимает приоритет процесса и потоков игры и переприменяет его раз в секунду.",
+    "text_en": "The affinity plugin raises the game process and thread priorities and reapplies them every second.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/affinity.dll",
+    "link": "Скачать affinity.dll",
+    "link_en": "Download affinity.dll"
+  },
+  {
     "date": "2026-12-16",
     "type": "release",
     "title": "Версия 0.5.4",

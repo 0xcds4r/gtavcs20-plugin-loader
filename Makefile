@@ -18,6 +18,9 @@ modlist:
 waterfx:
 	$(MAKE) -C examples/waterfx all
 
+affinity:
+	$(MAKE) -C examples/affinity all
+
 install: all
 	mkdir -p "$(GAME_DIR)/plugins"
 	if [ ! -f "$(GAME_DIR)/libmpg123-0-orig.dll" ]; then \
@@ -29,5 +32,6 @@ clean:
 	rm -f libmpg123-0.dll example_plugin.dll
 	$(MAKE) -C examples/modlist clean
 	$(MAKE) -C examples/waterfx clean
+	$(MAKE) -C examples/affinity clean
 
-.PHONY: all sample modlist waterfx install clean
+.PHONY: all sample modlist waterfx affinity install clean
