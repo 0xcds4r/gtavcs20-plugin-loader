@@ -22,7 +22,7 @@ jobs:
           sudo apt-get install -y mingw-w64 make zip
 
       - name: Build
-        run: make all sample modlist
+        run: make all sample modlist waterfx
 
       - name: Package
         run: |
@@ -43,6 +43,7 @@ jobs:
             libmpg123-0.dll
             example_plugin.dll
             examples/modlist/modlist.dll
+            examples/waterfx/waterfx.dll
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -54,3 +55,4 @@ jobs:
             libmpg123-0.dll
             example_plugin.dll
             examples/modlist/modlist.dll
+            examples/waterfx/waterfx.dll

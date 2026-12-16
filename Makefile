@@ -15,6 +15,9 @@ sample: examples/sample_plugin.c include/vcsplugin.h
 modlist:
 	$(MAKE) -C examples/modlist all
 
+waterfx:
+	$(MAKE) -C examples/waterfx all
+
 install: all
 	mkdir -p "$(GAME_DIR)/plugins"
 	if [ ! -f "$(GAME_DIR)/libmpg123-0-orig.dll" ]; then \
@@ -25,5 +28,6 @@ install: all
 clean:
 	rm -f libmpg123-0.dll example_plugin.dll
 	$(MAKE) -C examples/modlist clean
+	$(MAKE) -C examples/waterfx clean
 
-.PHONY: all sample modlist install clean
+.PHONY: all sample modlist waterfx install clean
