@@ -4,20 +4,9 @@
     "type": "release",
     "title": "Версия 0.5.2",
     "title_en": "Version 0.5.2",
-    "text": "Исправлен путь подключения waterfx при релизной сборке.",
-    "text_en": "Fixed the waterfx include path in the release build.",
+    "text": "Поддержка fast fix exe: обновлены modlist и waterfx, исправлены курсор по F8, DirectInput и путь include при релизной сборке.",
+    "text_en": "Fast fix exe support: updated modlist and waterfx, fixed the F8 cursor, DirectInput and the include path in the release build.",
     "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.2",
-    "link": "Открыть релиз",
-    "link_en": "Open release"
-  },
-  {
-    "date": "2026-12-16",
-    "type": "release",
-    "title": "Версия 0.5.1",
-    "title_en": "Version 0.5.1",
-    "text": "Поддержка fast fix exe: обновлены modlist и waterfx. Исправлены курсор по F8 и DirectInput в waterfx.",
-    "text_en": "Fast fix exe support: updated modlist and waterfx. Fixed the F8 cursor and DirectInput in waterfx.",
-    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.1",
     "link": "Открыть релиз",
     "link_en": "Open release"
   },
@@ -33,7 +22,7 @@
     "link_en": "Open release"
   },
   {
-    "date": "2026-12-16",
+    "date": "2026-12-15",
     "type": "release",
     "title": "Версия 0.4.0",
     "title_en": "Version 0.4.0",
@@ -44,7 +33,7 @@
     "link_en": "Open release"
   },
   {
-    "date": "2026-12-16",
+    "date": "2026-12-15",
     "type": "release",
     "title": "Версия 0.3.0",
     "title_en": "Version 0.3.0",
@@ -55,7 +44,7 @@
     "link_en": "Open release"
   },
   {
-    "date": "2026-12-16",
+    "date": "2026-12-15",
     "type": "release",
     "title": "Версия 0.2.0",
     "title_en": "Version 0.2.0",
@@ -66,7 +55,7 @@
     "link_en": "Open release"
   },
   {
-    "date": "2026-12-16",
+    "date": "2026-12-15",
     "type": "release",
     "title": "Версия 0.1.0",
     "title_en": "Version 0.1.0",
