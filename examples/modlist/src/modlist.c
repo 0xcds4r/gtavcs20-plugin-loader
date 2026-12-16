@@ -3,14 +3,14 @@
 #include <string.h>
 #include "vcsplugin.h"
 
-#define RVA_CFONT_PRINTSTRING 0x1d0f30
-#define RVA_MENU_ITEM_PRINT   0x0fb868
-#define RVA_CFONT_SETCOLOR    0x1d3dc0
-#define RVA_CFONT_SETSCALE    0x1d3f80
-#define RVA_FONT_COLOR        0x177c720
-#define RVA_FONT_SCALE        0x177c724
+#define RVA_CFONT_PRINTSTRING 0x7e26c0
+#define RVA_MENU_ITEM_PRINT   0x6111b6
+#define RVA_CFONT_SETCOLOR    0x7e6650
+#define RVA_CFONT_SETSCALE    0x7e6a80
+#define RVA_FONT_COLOR        0x237bb60
+#define RVA_FONT_SCALE        0x237bb64
 #define MODS_TEXT_SCALE       0.72f
-#define EXPECTED_BINARY_HASH  0xdc7113d40747e2e1ULL
+#define EXPECTED_BINARY_HASH  0xadb46b9476471303ULL
 
 typedef void (__cdecl *PrintStringFn)(float x, float y, const wchar_t *str, unsigned char flag);
 typedef void (__cdecl *SetColorFn)(uint32_t color);
@@ -78,7 +78,12 @@ static void hook_print(float x, float y, const wchar_t *str, unsigned char flag)
 
 static int install_hook(uintptr_t target)
 {
-    static const unsigned char expected[5] = { 0x44, 0x88, 0x4C, 0x24, 0x20 };
+    static const unsigned char expected[22] = {
+        0x44, 0x88, 0x4C, 0x24, 0x20,
+        0x4C, 0x89, 0x44, 0x24, 0x18,
+        0xF3, 0x0F, 0x11, 0x4C, 0x24, 0x10,
+        0xF3, 0x0F, 0x11, 0x44, 0x24, 0x08
+    };
     if (memcmp((const void *)target, expected, sizeof(expected)) != 0)
         return 0;
 
@@ -101,10 +106,10 @@ static int install_hook(uintptr_t target)
         return 0;
 
     unsigned char *t = (unsigned char *)tramp;
-    memcpy(t, (const void *)target, 5);
-    t[5] = 0xFF; t[6] = 0x25;
-    *(uint32_t *)(t + 7) = 0;
-    *(uint64_t *)(t + 11) = target + 5;
+    memcpy(t, (const void *)target, sizeof(expected));
+    t[22] = 0xFF; t[23] = 0x25;
+    *(uint32_t *)(t + 24) = 0;
+    *(uint64_t *)(t + 28) = target + 22;
     g_orig_print = (PrintStringFn)tramp;
 
     unsigned char *relay = t + 0x40;
@@ -113,13 +118,13 @@ static int install_hook(uintptr_t target)
     *(uint64_t *)(relay + 6) = (uintptr_t)&hook_print;
 
     DWORD old;
-    if (!VirtualProtect((void *)target, 16, PAGE_EXECUTE_READWRITE, &old))
+    if (!VirtualProtect((void *)target, 32, PAGE_EXECUTE_READWRITE, &old))
         return 0;
     unsigned char *p = (unsigned char *)target;
     p[0] = 0xE9;
     *(int32_t *)(p + 1) = (int32_t)((uintptr_t)relay - (target + 5));
-    VirtualProtect((void *)target, 16, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void *)target, 16);
+    VirtualProtect((void *)target, 32, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void *)target, 32);
     return 1;
 }
 
