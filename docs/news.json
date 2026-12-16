@@ -1,0 +1,25 @@
+[
+  {
+    "date": "2026-12-16",
+    "type": "release",
+    "title": "Версия 0.5.2",
+    "text": "Исправлен путь подключения waterfx при релизной сборке.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.2",
+    "link": "Открыть релиз"
+  },
+  {
+    "date": "2026-12-16",
+    "type": "plugin",
+    "title": "Waterfx: курсор по F8",
+    "text": "Исправлены курсор по F8 и DirectInput на fast fix exe.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.1",
+    "link": "Открыть релиз"
+  },
+  {
+    "date": "2026-12-16",
+    "type": "plugin",
+    "title": "Счётчик модов в меню",
+    "text": "Плагин modlist показывает, сколько плагинов загрузилось, в главном меню и на паузе.",
+    "image": "screenshot.png"
+  }
+]
