@@ -18,9 +18,6 @@ modlist:
 waterfx:
 	$(MAKE) -C examples/waterfx all
 
-affinity:
-	$(MAKE) -C examples/affinity all
-
 drawdistance:
 	$(MAKE) -C examples/drawdistance all
 
@@ -38,8 +35,7 @@ clean:
 	rm -f libmpg123-0.dll example_plugin.dll
 	$(MAKE) -C examples/modlist clean
 	$(MAKE) -C examples/waterfx clean
-	$(MAKE) -C examples/affinity clean
 	$(MAKE) -C examples/drawdistance clean
 	$(MAKE) -C examples/carspawn clean
 
-.PHONY: all sample modlist waterfx affinity drawdistance carspawn install clean
+.PHONY: all sample modlist waterfx drawdistance carspawn install clean

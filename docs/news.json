@@ -93,8 +93,8 @@
     "type": "release",
     "title": "Версия 0.5.9",
     "title_en": "Version 0.5.9",
-    "text": "Добавлен общий header include/vcsplugin_util.h: пути к файлам плагина, запись логов и чтение/запись конфигов. Примеры affinity, drawdistance, modlist и waterfx переведены на него.",
-    "text_en": "Added the shared include/vcsplugin_util.h header: plugin file paths, log writing and config reading/writing. The affinity, drawdistance, modlist and waterfx examples now use it.",
+    "text": "Добавлен общий header include/vcsplugin_util.h: пути к файлам плагина, запись логов и чтение/запись конфигов. Примеры drawdistance, modlist и waterfx переведены на него.",
+    "text_en": "Added the shared include/vcsplugin_util.h header: plugin file paths, log writing and config reading/writing. The drawdistance, modlist and waterfx examples now use it.",
     "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.9",
     "link": "Открыть релиз",
     "link_en": "Open release"
@@ -120,50 +120,6 @@
     "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/drawdistance.dll",
     "link": "Скачать drawdistance.dll",
     "link_en": "Download drawdistance.dll"
-  },
-  {
-    "date": "2026-12-17",
-    "type": "release",
-    "title": "Версия 0.5.7",
-    "title_en": "Version 0.5.7",
-    "text": "affinity также проверяет и при необходимости выставляет полную маску доступных CPU (без хардкода 0xff).",
-    "text_en": "affinity now also checks and, if needed, restores the full available CPU affinity mask (without hardcoding 0xff).",
-    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.7",
-    "link": "Открыть релиз",
-    "link_en": "Open release"
-  },
-  {
-    "date": "2026-12-17",
-    "type": "release",
-    "title": "Версия 0.5.6",
-    "title_en": "Version 0.5.6",
-    "text": "affinity теперь выполняет boost приоритетов один раз при запуске, без фонового цикла.",
-    "text_en": "affinity now applies the priority boost once on startup, without a background loop.",
-    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.6",
-    "link": "Открыть релиз",
-    "link_en": "Open release"
-  },
-  {
-    "date": "2026-12-17",
-    "type": "release",
-    "title": "Версия 0.5.5",
-    "title_en": "Version 0.5.5",
-    "text": "Добавлен плагин affinity: поднимает приоритет процесса и всех потоков игры (HIGH_PRIORITY_CLASS / THREAD_PRIORITY_HIGHEST) и периодически переприменяет его.",
-    "text_en": "Added the affinity plugin: raises process and thread priorities (HIGH_PRIORITY_CLASS / THREAD_PRIORITY_HIGHEST) and reapplies them periodically.",
-    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.5",
-    "link": "Открыть релиз",
-    "link_en": "Open release"
-  },
-  {
-    "date": "2026-12-17",
-    "type": "plugin",
-    "title": "Affinity Boost",
-    "title_en": "Affinity Boost",
-    "text": "Плагин affinity один раз при запуске проверяет полную маску CPU, поднимает приоритет процесса и потоков игры.",
-    "text_en": "The affinity plugin checks the full CPU mask once on startup and raises the game process and thread priorities.",
-    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/affinity.dll",
-    "link": "Скачать affinity.dll",
-    "link_en": "Download affinity.dll"
   },
   {
     "date": "2026-12-16",

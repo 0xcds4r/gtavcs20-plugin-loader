@@ -60,8 +60,6 @@ Use `binary_hash` as the exact build identifier.
 - `examples/sample_plugin.c` — minimal plugin template.
 - `examples/modlist/` — modlist overlay: shows loaded/total plugin count in the main/pause menu (`modlist.dll`, uses `make modlist` and copies to `plugins/`).
 - `examples/waterfx/` — water shader plugin with an F8 settings menu (`waterfx.dll`, uses `make waterfx`).
-- `examples/affinity/` — one-shot process/thread priority boost plus full CPU affinity mask check (`affinity.dll`, uses `make affinity`).
-- `examples/drawdistance/` — raises far world draw distance/LOD and the main camera far clip (`drawdistance.dll`, uses `make drawdistance`).
 - `examples/carspawn/` — test plugin for the scripting API: F7 toggles car spawn mode (spawns the selected model in front of the player), Q/E cycle models 170–279 (old car despawns, new one spawns) and a scripted subtitle shows `car model: <id>  (Q/E - switch)`; F7 again leaves the mode (`carspawn.dll`, uses `make carspawn`). Config: `plugins/carspawn.cfg` (`[CarSpawn] key=118 model=270`).
 
 `include/vcsplugin.h` already includes `vcsmemory.h` and `vcsplugin_util.h`, so a plugin only needs one include. Shared helpers for plugin paths, logging and config reading live in `include/vcsplugin_util.h`:
@@ -129,21 +127,8 @@ make all       # build libmpg123-0.dll loader
 make sample    # build example_plugin.dll
 make modlist   # build examples/modlist/modlist.dll
 make waterfx   # build examples/waterfx/waterfx.dll
-make affinity  # build examples/affinity/affinity.dll
-make drawdistance # build examples/drawdistance/drawdistance.dll
 make install   # install into GAME_DIR
 ```
-
-`drawdistance.dll` is configured by `plugins/drawdistance.cfg` placed next to the DLL:
-
-```ini
-[DrawDistance]
-scale=3.0
-far_clip=3500.0
-```
-
-`scale` overrides the game's draw distance/LOD scale (vanilla menu range is 0.925–1.8, default 1.2), and `far_clip` sets the minimum far plane for the main camera. Logs go to `plugins/drawdistance.log`.
-
 
 ## Releases
 

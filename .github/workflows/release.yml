@@ -22,7 +22,7 @@ jobs:
           sudo apt-get install -y mingw-w64 make zip
 
       - name: Build
-        run: make all sample modlist waterfx affinity drawdistance carspawn
+        run: make all sample modlist waterfx drawdistance carspawn
 
       - name: Package
         run: |
@@ -33,7 +33,6 @@ jobs:
           cp example_plugin.dll dist/plugins/
           cp examples/modlist/modlist.dll dist/plugins/
           cp examples/waterfx/waterfx.dll dist/plugins/
-          cp examples/affinity/affinity.dll dist/plugins/
           cp examples/drawdistance/drawdistance.dll dist/plugins/
           cp examples/carspawn/carspawn.dll dist/plugins/
           cp README.md dist/
@@ -51,7 +50,6 @@ jobs:
             example_plugin.dll
             examples/modlist/modlist.dll
             examples/waterfx/waterfx.dll
-            examples/affinity/affinity.dll
             examples/drawdistance/drawdistance.dll
             examples/carspawn/carspawn.dll
 
@@ -67,6 +65,5 @@ jobs:
             example_plugin.dll
             examples/modlist/modlist.dll
             examples/waterfx/waterfx.dll
-            examples/affinity/affinity.dll
             examples/drawdistance/drawdistance.dll
             examples/carspawn/carspawn.dll
