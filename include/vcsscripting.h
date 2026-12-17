@@ -129,12 +129,37 @@ typedef struct VCSScriptRuntime {
     volatile LONG queue_lock;
 } VCSScriptRuntime;
 
-static VCSScriptRuntime g_vcs_script_rt;
+static VCSScriptRuntime *g_vcs_script_rt_ptr;
+static HANDLE g_vcs_script_rt_map;
+
+static inline VCSScriptRuntime *vcs_script_rt(void)
+{
+    return g_vcs_script_rt_ptr;
+}
+
+static inline VCSScriptRuntime *vcs_script_rt_attach(void)
+{
+    if (g_vcs_script_rt_ptr) return g_vcs_script_rt_ptr;
+    char name[96];
+    wsprintfA(name, "Local\\VCSPluginScriptRuntime_%lu", (unsigned long)GetCurrentProcessId());
+    HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, (DWORD)sizeof(VCSScriptRuntime), name);
+    if (!h) return NULL;
+    void *view = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(VCSScriptRuntime));
+    if (!view) {
+        CloseHandle(h);
+        return NULL;
+    }
+    g_vcs_script_rt_map = h;
+    g_vcs_script_rt_ptr = (VCSScriptRuntime *)view;
+    return g_vcs_script_rt_ptr;
+}
 
 static inline VCSScriptOpcodeEntry *vcs_script_find_opcode(uint16_t opcode)
 {
-    for (int i = 0; i < g_vcs_script_rt.opcode_count; i++) {
-        VCSScriptOpcodeEntry *e = &g_vcs_script_rt.opcodes[i];
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt) return NULL;
+    for (int i = 0; i < rt->opcode_count; i++) {
+        VCSScriptOpcodeEntry *e = &rt->opcodes[i];
         if (e->used && e->opcode == opcode) return e;
     }
     return NULL;
@@ -142,8 +167,8 @@ static inline VCSScriptOpcodeEntry *vcs_script_find_opcode(uint16_t opcode)
 
 static inline int vcs_script_queue_push(uint32_t ip)
 {
-    VCSScriptRuntime *rt = &g_vcs_script_rt;
-    if (!rt->start_new || ip >= VCS_SCRIPT_SPACE_SIZE) return 0;
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt || !rt->start_new || ip >= VCS_SCRIPT_SPACE_SIZE) return 0;
     while (InterlockedCompareExchange(&rt->queue_lock, 1, 0) != 0) Sleep(0);
     int ok = 0;
     if (rt->queue_count < VCS_SCRIPT_START_QUEUE) {
@@ -158,7 +183,8 @@ static inline int vcs_script_queue_push(uint32_t ip)
 
 static inline int vcs_script_queue_pop_all(uint32_t *out, int max_out)
 {
-    VCSScriptRuntime *rt = &g_vcs_script_rt;
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt) return 0;
     while (InterlockedCompareExchange(&rt->queue_lock, 1, 0) != 0) Sleep(0);
     int n = rt->queue_count;
     if (n > max_out) n = max_out;
@@ -173,7 +199,9 @@ static inline int vcs_script_queue_pop_all(uint32_t *out, int max_out)
 
 static inline int vcs_script_read_internal_slot(VCSScript *script, uint32_t *slot_out)
 {
-    uint8_t *space = (uint8_t *)vcs_read_u64(g_vcs_script_rt.scm_block_addr);
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt) return 0;
+    uint8_t *space = (uint8_t *)vcs_read_u64(rt->scm_block_addr);
     uint32_t ip = script->current_ip;
     if (!space || !vcs_memory_readable((uintptr_t)space + ip, 5)) return 0;
     if (space[ip] != 0x06 && space[ip] != 0x09) return 0;
@@ -187,26 +215,28 @@ static inline int vcs_script_read_internal_slot(VCSScript *script, uint32_t *slo
 
 static int __fastcall vcs_script_hook_process_one(VCSScript *script)
 {
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt) return -1;
     uint32_t queued[VCS_SCRIPT_START_QUEUE];
     int nq = vcs_script_queue_pop_all(queued, VCS_SCRIPT_START_QUEUE);
-    if (nq > 0 && g_vcs_script_rt.start_new) {
+    if (nq > 0 && rt->start_new) {
         for (int i = nq - 1; i >= 0; i--) {
             if (queued[i] < VCS_SCRIPT_SPACE_SIZE)
-                g_vcs_script_rt.start_new(queued[i]);
+                rt->start_new(queued[i]);
         }
     }
-    if (!script) return g_vcs_script_rt.orig_process_cmd ? g_vcs_script_rt.orig_process_cmd(script) : -1;
-    uint8_t *space = (uint8_t *)vcs_read_u64(g_vcs_script_rt.scm_block_addr);
+    if (!script) return rt->orig_process_cmd ? rt->orig_process_cmd(script) : -1;
+    uint8_t *space = (uint8_t *)vcs_read_u64(rt->scm_block_addr);
     uint32_t ip = script->current_ip;
     if (!space || !vcs_memory_readable((uintptr_t)space + ip, 2))
-        return g_vcs_script_rt.orig_process_cmd ? g_vcs_script_rt.orig_process_cmd(script) : -1;
+        return rt->orig_process_cmd ? rt->orig_process_cmd(script) : -1;
     uint16_t raw = (uint16_t)(space[ip] | ((uint16_t)space[ip + 1] << 8));
     uint16_t opcode = raw & 0x7FFF;
     if (opcode == VCS_SCRIPT_INTERNAL_SETUP || opcode == VCS_SCRIPT_INTERNAL_DONE) {
         script->current_ip = ip + 2;
         uint32_t slot = 0;
         if (vcs_script_read_internal_slot(script, &slot)) {
-            VCSScriptCallSlot *cs = &g_vcs_script_rt.call_slots[slot];
+            VCSScriptCallSlot *cs = &rt->call_slots[slot];
             uint32_t *locals = (uint32_t *)script->local_storage;
             if (opcode == VCS_SCRIPT_INTERNAL_SETUP) {
                 for (int i = 0; i < cs->var_count && i < VCS_SCRIPT_MAX_VARIABLES; i++)
@@ -217,8 +247,8 @@ static int __fastcall vcs_script_hook_process_one(VCSScript *script)
                     cs->out_ptrs[i] = NULL;
                 }
                 int result = 0;
-                if (g_vcs_script_rt.orig_process_cmd)
-                    result = g_vcs_script_rt.orig_process_cmd(script); /* executes TERMINATE_THIS_SCRIPT */
+                if (rt->orig_process_cmd)
+                    result = rt->orig_process_cmd(script); /* executes TERMINATE_THIS_SCRIPT */
                 InterlockedExchange(&cs->busy, 0);
                 return result;
             }
@@ -227,7 +257,7 @@ static int __fastcall vcs_script_hook_process_one(VCSScript *script)
     }
     VCSScriptOpcodeEntry *entry = vcs_script_find_opcode(opcode);
     if (!entry || !entry->handler)
-        return g_vcs_script_rt.orig_process_cmd ? g_vcs_script_rt.orig_process_cmd(script) : -1;
+        return rt->orig_process_cmd ? rt->orig_process_cmd(script) : -1;
     script->current_ip = ip + 2;
     script->not_flag = (raw & 0x8000) ? 1 : 0;
     return entry->handler(script, opcode, entry->userdata);
@@ -235,9 +265,15 @@ static int __fastcall vcs_script_hook_process_one(VCSScript *script)
 
 static inline int vcs_script_init(uintptr_t base)
 {
-    if (g_vcs_script_rt.initialized) return 1;
-    memset(&g_vcs_script_rt, 0, sizeof(g_vcs_script_rt));
-    g_vcs_script_rt.base = base;
+    VCSScriptRuntime *rt = vcs_script_rt_attach();
+    if (!rt) return 0;
+    if (rt->initialized == 1) return 1;
+    if (InterlockedCompareExchange((volatile LONG *)&rt->initialized, -1, 0) != 0) {
+        while (rt->initialized == -1) Sleep(0);
+        return rt->initialized == 1;
+    }
+    memset(rt, 0, sizeof(*rt));
+    rt->base = base;
 
     static const char *SIG_SCM_BLOCK =
         "48 8B 85 00 01 00 00 8B 00 48 8B 0D ?? ?? ?? ?? 0F B6 04 01 88 45 04";
@@ -257,51 +293,56 @@ static inline int vcs_script_init(uintptr_t base)
         "48 8B 4D 08 E8 ?? ?? ?? ?? 48 8B 45 08 8B 0D";
 
     uintptr_t hit = 0;
-    if (!vcs_find_pattern_image(base, SIG_SCM_BLOCK, &hit)) return 0;
-    g_vcs_script_rt.scm_block_addr = vcs_resolve_rip32(hit + 9, 7, 3);
-    if (!g_vcs_script_rt.scm_block_addr || !vcs_memory_readable(g_vcs_script_rt.scm_block_addr, 8)) return 0;
+    if (!vcs_find_pattern_image(base, SIG_SCM_BLOCK, &hit)) goto fail;
+    rt->scm_block_addr = vcs_resolve_rip32(hit + 9, 7, 3);
+    if (!rt->scm_block_addr || !vcs_memory_readable(rt->scm_block_addr, 8)) goto fail;
 
-    if (!vcs_find_pattern_image(base, SIG_PROCESS_BODY, &hit)) return 0;
-    g_vcs_script_rt.process_cmd_addr = vcs_find_function_start(base, hit);
-    if (!g_vcs_script_rt.process_cmd_addr) g_vcs_script_rt.process_cmd_addr = hit;
+    if (!vcs_find_pattern_image(base, SIG_PROCESS_BODY, &hit)) goto fail;
+    rt->process_cmd_addr = vcs_find_function_start(base, hit);
+    if (!rt->process_cmd_addr) rt->process_cmd_addr = hit;
 
-    if (!vcs_find_pattern_image(base, SIG_COLLECT_BODY, &hit)) return 0;
-    g_vcs_script_rt.collect_params_addr = vcs_find_function_start(base, hit);
-    if (!g_vcs_script_rt.collect_params_addr) return 0;
+    if (!vcs_find_pattern_image(base, SIG_COLLECT_BODY, &hit)) goto fail;
+    rt->collect_params_addr = vcs_find_function_start(base, hit);
+    if (!rt->collect_params_addr) goto fail;
 
-    if (!vcs_find_pattern_image(base, SIG_GETVAR_BODY, &hit)) return 0;
-    g_vcs_script_rt.get_var_ptr_addr = vcs_find_function_start(base, hit);
-    if (!g_vcs_script_rt.get_var_ptr_addr) return 0;
+    if (!vcs_find_pattern_image(base, SIG_GETVAR_BODY, &hit)) goto fail;
+    rt->get_var_ptr_addr = vcs_find_function_start(base, hit);
+    if (!rt->get_var_ptr_addr) goto fail;
 
-    if (!vcs_find_pattern_image(base, SIG_COMPARE_BODY, &hit)) return 0;
-    g_vcs_script_rt.update_compare_addr = vcs_find_function_start(base, hit);
-    if (!g_vcs_script_rt.update_compare_addr) return 0;
+    if (!vcs_find_pattern_image(base, SIG_COMPARE_BODY, &hit)) goto fail;
+    rt->update_compare_addr = vcs_find_function_start(base, hit);
+    if (!rt->update_compare_addr) goto fail;
 
-    if (!vcs_find_pattern_image(base, SIG_START_BODY, &hit)) return 0;
-    g_vcs_script_rt.start_new_addr = vcs_find_function_start(base, hit);
-    if (!g_vcs_script_rt.start_new_addr) return 0;
+    if (!vcs_find_pattern_image(base, SIG_START_BODY, &hit)) goto fail;
+    rt->start_new_addr = vcs_find_function_start(base, hit);
+    if (!rt->start_new_addr) goto fail;
 
-    g_vcs_script_rt.collect_params = (VCS_CollectParamsFn)g_vcs_script_rt.collect_params_addr;
-    g_vcs_script_rt.get_var_ptr = (VCS_GetVarPtrFn)g_vcs_script_rt.get_var_ptr_addr;
-    g_vcs_script_rt.update_compare = (VCS_UpdateCompareFlagFn)g_vcs_script_rt.update_compare_addr;
-    g_vcs_script_rt.start_new = (VCS_StartNewScriptFn)g_vcs_script_rt.start_new_addr;
+    rt->collect_params = (VCS_CollectParamsFn)rt->collect_params_addr;
+    rt->get_var_ptr = (VCS_GetVarPtrFn)rt->get_var_ptr_addr;
+    rt->update_compare = (VCS_UpdateCompareFlagFn)rt->update_compare_addr;
+    rt->start_new = (VCS_StartNewScriptFn)rt->start_new_addr;
 
     void *tramp = NULL;
-    if (!vcs_install_hook(base, g_vcs_script_rt.process_cmd_addr, SIG_PROCESS_PROLOGUE,
-                          (void *)&vcs_script_hook_process_one, &tramp))
-        return 0;
-    g_vcs_script_rt.orig_process_cmd = (VCS_ProcessOneCommandFn)tramp;
-    g_vcs_script_rt.initialized = 1;
+    if (!vcs_install_hook(base, rt->process_cmd_addr, SIG_PROCESS_PROLOGUE,
+                          (void *)&vcs_script_hook_process_one, &tramp)) goto fail;
+    rt->orig_process_cmd = (VCS_ProcessOneCommandFn)tramp;
+    rt->initialized = 1;
     return 1;
+fail:
+    rt->initialized = 0;
+    return 0;
 }
 
 static inline int vcs_script_is_initialized(void)
 {
-    return g_vcs_script_rt.initialized;
+    VCSScriptRuntime *rt = vcs_script_rt();
+    return rt && rt->initialized == 1;
 }
 
 static inline int vcs_script_register_opcode(uint16_t opcode, VCSScriptOpcodeHandler handler, void *userdata)
 {
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt) return 0;
     opcode &= 0x7FFF;
     if (opcode == VCS_SCRIPT_INTERNAL_SETUP || opcode == VCS_SCRIPT_INTERNAL_DONE) return 0;
     VCSScriptOpcodeEntry *e = vcs_script_find_opcode(opcode);
@@ -311,8 +352,8 @@ static inline int vcs_script_register_opcode(uint16_t opcode, VCSScriptOpcodeHan
         e->used = handler ? 1 : 0;
         return 1;
     }
-    if (!handler || g_vcs_script_rt.opcode_count >= VCS_SCRIPT_MAX_CUSTOM_OPCODES) return 0;
-    e = &g_vcs_script_rt.opcodes[g_vcs_script_rt.opcode_count++];
+    if (!handler || rt->opcode_count >= VCS_SCRIPT_MAX_CUSTOM_OPCODES) return 0;
+    e = &rt->opcodes[rt->opcode_count++];
     e->opcode = opcode;
     e->used = 1;
     e->handler = handler;
@@ -333,8 +374,9 @@ static inline int vcs_script_unregister_opcode(uint16_t opcode)
 
 static inline uint8_t *vcs_script_space(void)
 {
-    if (!g_vcs_script_rt.scm_block_addr) return NULL;
-    return (uint8_t *)vcs_read_u64(g_vcs_script_rt.scm_block_addr);
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt || !rt->scm_block_addr) return NULL;
+    return (uint8_t *)vcs_read_u64(rt->scm_block_addr);
 }
 
 static inline uint32_t vcs_script_space_size(void)
@@ -352,22 +394,25 @@ static inline const char *vcs_script_string(uint32_t offset)
 
 static inline int vcs_script_collect_params(VCSScript *script, int count, VCSScriptVar *out)
 {
-    if (!script || count <= 0 || !out || !g_vcs_script_rt.collect_params) return 0;
-    g_vcs_script_rt.collect_params(script, &script->current_ip, count, out);
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!script || count <= 0 || !out || !rt || !rt->collect_params) return 0;
+    rt->collect_params(script, &script->current_ip, count, out);
     return 1;
 }
 
 static inline void *vcs_script_get_var_ptr(VCSScript *script)
 {
-    if (!script || !g_vcs_script_rt.get_var_ptr) return NULL;
-    return g_vcs_script_rt.get_var_ptr(script, &script->current_ip);
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!script || !rt || !rt->get_var_ptr) return NULL;
+    return rt->get_var_ptr(script, &script->current_ip);
 }
 
 static inline int vcs_script_store_params(VCSScript *script, int count, const VCSScriptVar *in)
 {
-    if (!script || count <= 0 || !in || !g_vcs_script_rt.get_var_ptr) return 0;
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!script || count <= 0 || !in || !rt || !rt->get_var_ptr) return 0;
     for (int i = 0; i < count; i++) {
-        void *dst = g_vcs_script_rt.get_var_ptr(script, &script->current_ip);
+        void *dst = rt->get_var_ptr(script, &script->current_ip);
         if (!dst) return 0;
         memcpy(dst, &in[i], sizeof(uint32_t));
     }
@@ -376,8 +421,9 @@ static inline int vcs_script_store_params(VCSScript *script, int count, const VC
 
 static inline void vcs_script_update_compare_flag(VCSScript *script, int result)
 {
-    if (script && g_vcs_script_rt.update_compare)
-        g_vcs_script_rt.update_compare(script, result ? 1 : 0);
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (script && rt && rt->update_compare)
+        rt->update_compare(script, result ? 1 : 0);
 }
 
 static inline int vcs_script_not_flag(const VCSScript *script)
@@ -387,8 +433,9 @@ static inline int vcs_script_not_flag(const VCSScript *script)
 
 static inline VCSScript *vcs_script_start_new(uint32_t ip)
 {
-    if (!g_vcs_script_rt.start_new || ip >= VCS_SCRIPT_SPACE_SIZE) return NULL;
-    return g_vcs_script_rt.start_new(ip);
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt || !rt->start_new || ip >= VCS_SCRIPT_SPACE_SIZE) return NULL;
+    return rt->start_new(ip);
 }
 
 static inline int vcs_script_start_new_deferred(uint32_t ip)
@@ -414,12 +461,12 @@ static inline uint8_t *vcs_script_put_imm32(uint8_t *p, uint8_t *end, uint32_t v
 
 static inline int vcs_script_command(const VCSScriptCommand *cmd, ...)
 {
-    if (!cmd || !cmd->args || !g_vcs_script_rt.initialized || !g_vcs_script_rt.start_new)
+    VCSScriptRuntime *rt = vcs_script_rt();
+    if (!rt || !cmd || !cmd->args || rt->initialized != 1 || !rt->start_new)
         return 0;
     for (const char *a = cmd->args; *a; a++) {
         if (*a != 'v' && *a != 'i' && *a != 'f' && *a != 's') return 0;
     }
-    VCSScriptRuntime *rt = &g_vcs_script_rt;
     int slot_id = -1;
     for (int i = 0; i < VCS_SCRIPT_CALL_SLOTS; i++) {
         if (InterlockedCompareExchange(&rt->call_slots[i].busy, 1, 0) == 0) {
