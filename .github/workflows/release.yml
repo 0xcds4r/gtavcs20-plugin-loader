@@ -28,6 +28,8 @@ jobs:
         run: |
           mkdir -p dist/plugins
           cp libmpg123-0.dll dist/
+          cp redist/libmpg123-0-orig.dll dist/
+          cp redist/libmpg123-0-orig.dll ./libmpg123-0-orig.dll
           cp example_plugin.dll dist/plugins/
           cp examples/modlist/modlist.dll dist/plugins/
           cp examples/waterfx/waterfx.dll dist/plugins/
@@ -45,6 +47,7 @@ jobs:
           path: |
             gtavcs20-plugin-loader-*.zip
             libmpg123-0.dll
+            libmpg123-0-orig.dll
             example_plugin.dll
             examples/modlist/modlist.dll
             examples/waterfx/waterfx.dll
@@ -60,6 +63,7 @@ jobs:
           files: |
             gtavcs20-plugin-loader-*.zip
             libmpg123-0.dll
+            libmpg123-0-orig.dll
             example_plugin.dll
             examples/modlist/modlist.dll
             examples/waterfx/waterfx.dll

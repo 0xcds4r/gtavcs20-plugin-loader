@@ -14,6 +14,8 @@ It proxies `libmpg123-0.dll`: the original library is renamed to `libmpg123-0-or
 2. Rename the original `libmpg123-0.dll` to `libmpg123-0-orig.dll` (if not done already).
 3. Create a `plugins` folder in the game folder (the loader also creates it automatically).
 
+Release archives and assets also include the original `libmpg123-0-orig.dll`.
+
 On the first launch the folder looks like this:
 
 ```

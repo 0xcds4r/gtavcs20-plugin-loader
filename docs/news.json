@@ -2,6 +2,17 @@
   {
     "date": "2026-12-17",
     "type": "release",
+    "title": "Версия 0.5.16",
+    "title_en": "Version 0.5.16",
+    "text": "В релизные ассеты и zip-архив добавлена оригинальная библиотека libmpg123-0-orig.dll.",
+    "text_en": "The original libmpg123-0-orig.dll library is now included in release assets and the zip archive.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.16",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "release",
     "title": "Версия 0.5.15",
     "title_en": "Version 0.5.15",
     "text": "carspawn: режим спауна машины по F7, переключение моделей 170–279 на Q/E, подсказка в субтитре. Исправлены краши при переключении: создание машины ждёт загрузки модели, слоты скриптов освобождаются после завершения, быстрые нажатия схлопываются в одну актуальную модель.",
