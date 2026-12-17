@@ -60,6 +60,7 @@ typedef struct VCSPLUGIN_Context {
 - `examples/waterfx/` — плагин шейдера воды с меню настроек по F8 (`waterfx.dll`, собирается через `make waterfx`).
 - `examples/affinity/` — однократный буст приоритетов процесса и потоков и проверка полной маски CPU (`affinity.dll`, собирается через `make affinity`).
 - `examples/drawdistance/` — увеличивает дальность прорисовки/LOD мира и far clip основной камеры (`drawdistance.dll`, собирается через `make drawdistance`).
+- `examples/carspawn/` — тестовый плагин для scripting API: по F7 выполняет SCM-команды и спаунит Infernus рядом с камерой (`carspawn.dll`, собирается через `make carspawn`). Конфиг: `plugins/carspawn.cfg` (`[CarSpawn] key=118 model=270`).
 
 `include/vcsplugin.h` уже подключает `vcsmemory.h` и `vcsplugin_util.h`, поэтому плагину достаточно одного include. Общие хелперы для путей, логов и чтения конфигов лежат в `include/vcsplugin_util.h`:
 

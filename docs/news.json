@@ -2,6 +2,17 @@
   {
     "date": "2026-12-17",
     "type": "release",
+    "title": "Версия 0.5.13",
+    "title_en": "Version 0.5.13",
+    "text": "Добавлен пример carspawn: по F7 выполняет SCM-команды (REQUEST_MODEL, LOAD_ALL_MODELS_NOW, CREATE_CAR) и спаунит машину. В vcsscripting.h добавлен безопасный запуск скрипта из фонового потока vcs_script_start_new_deferred.",
+    "text_en": "Added the carspawn example: F7 runs SCM commands (REQUEST_MODEL, LOAD_ALL_MODELS_NOW, CREATE_CAR) to spawn a car. Added vcs_script_start_new_deferred for thread-safe script starting from background threads.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.13",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "release",
     "title": "Версия 0.5.12",
     "title_en": "Version 0.5.12",
     "text": "В vcsscripting.h добавлены определения всех 1314 SCM-опкодов VCS (scm_<name> = { opcode, args }) с сигнатурами аргументов.",

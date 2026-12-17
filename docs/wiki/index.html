@@ -157,6 +157,7 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/waterfx">examples/waterfx</a> — D3D9 water shader, ImGui F8 menu, DInput handling.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/affinity">examples/affinity</a> — one-shot process/thread priority boost and full CPU affinity mask check.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/drawdistance">examples/drawdistance</a> — raises far world draw distance/LOD and main camera far clip plane.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/carspawn">examples/carspawn</a> — runs SCM commands on F7 to spawn a car (scripting API demo).</li>
       </ul>
     </div>
     <div class="lang-ru">
@@ -255,6 +256,7 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/waterfx">examples/waterfx</a> — D3D9 шейдер воды, ImGui-меню F8 и обработка DInput.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/affinity">examples/affinity</a> — однократный буст приоритетов процесса/потоков и проверка полной маски CPU.</li>
         <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/drawdistance">examples/drawdistance</a> — увеличивает дальность прорисовки/LOD мира и far clip основной камеры.</li>
+        <li><a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/tree/main/examples/carspawn">examples/carspawn</a> — по F7 выполняет SCM-команды и спаунит машину (демо scripting API).</li>
       </ul>
     </div>
   </section>
@@ -275,6 +277,7 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <tr><td><code>vcs_script_not_flag(script)</code></td><td>Return non-zero if the current command had the NOT bit (<code>0x8000</code>).</td></tr>
         <tr><td><code>vcs_script_string(offset)</code></td><td>Return a pointer to a string stored in script memory.</td></tr>
         <tr><td><code>vcs_script_start_new(ip)</code></td><td>Create and activate a script starting at offset <code>ip</code> in script space.</td></tr>
+        <tr><td><code>vcs_script_start_new_deferred(ip)</code></td><td>Queue a script start from any thread; it is executed on the game thread at the next command dispatch.</td></tr>
         <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>Script memory base and capacity (<code>300000</code> bytes in the current build).</td></tr>
       </table>
       <p><code>vcsscripting.h</code> also declares all 1314 VCS SCM commands implemented in the game executable as <code>static const VCSScriptCommand scm_&lt;name&gt; = { 0xXXXX, "args" };</code>. Argument signature characters: <code>v</code> — variable/handle operand or output slot, <code>i</code> — integer/bool/enum/model/label, <code>f</code> — float, <code>s</code> — string/GXT/zone key, <code>a</code> — variable-length argument list.</p>
@@ -318,6 +321,7 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
         <tr><td><code>vcs_script_not_flag(script)</code></td><td>Вернуть ненулевое значение, если у текущей команды установлен бит NOT (<code>0x8000</code>).</td></tr>
         <tr><td><code>vcs_script_string(offset)</code></td><td>Вернуть указатель на строку в памяти скриптов.</td></tr>
         <tr><td><code>vcs_script_start_new(ip)</code></td><td>Создать и активировать скрипт со смещением <code>ip</code> в пространстве скриптов.</td></tr>
+        <tr><td><code>vcs_script_start_new_deferred(ip)</code></td><td>Поставить запуск скрипта в очередь из любого потока; выполняется в игровом потоке на следующей диспетчеризации команд.</td></tr>
         <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>База памяти скриптов и её размер (<code>300000</code> байт в текущей сборке).</td></tr>
       </table>
       <p>В <code>vcsscripting.h</code> также объявлены все 1314 SCM-команд VCS, реализованных в исполняемом файле игры, в виде <code>static const VCSScriptCommand scm_&lt;name&gt; = { 0xXXXX, "args" };</code>. Обозначения аргументов: <code>v</code> — переменная/хендл или выходной слот, <code>i</code> — целое/bool/enum/модель/метка, <code>f</code> — float, <code>s</code> — строка/GXT/зона, <code>a</code> — список аргументов переменной длины.</p>

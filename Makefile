@@ -24,6 +24,9 @@ affinity:
 drawdistance:
 	$(MAKE) -C examples/drawdistance all
 
+carspawn:
+	$(MAKE) -C examples/carspawn all
+
 install: all
 	mkdir -p "$(GAME_DIR)/plugins"
 	if [ ! -f "$(GAME_DIR)/libmpg123-0-orig.dll" ]; then \
@@ -37,5 +40,6 @@ clean:
 	$(MAKE) -C examples/waterfx clean
 	$(MAKE) -C examples/affinity clean
 	$(MAKE) -C examples/drawdistance clean
+	$(MAKE) -C examples/carspawn clean
 
-.PHONY: all sample modlist waterfx affinity drawdistance install clean
+.PHONY: all sample modlist waterfx affinity drawdistance carspawn install clean

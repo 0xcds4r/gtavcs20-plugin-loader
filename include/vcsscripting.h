@@ -93,6 +93,8 @@ typedef struct VCSScriptRuntime {
     int initialized;
     VCSScriptOpcodeEntry opcodes[VCS_SCRIPT_MAX_CUSTOM_OPCODES];
     int opcode_count;
+    volatile LONG pending_start;
+    volatile LONG pending_start_ip;
 } VCSScriptRuntime;
 
 static VCSScriptRuntime g_vcs_script_rt;
@@ -108,6 +110,11 @@ static inline VCSScriptOpcodeEntry *vcs_script_find_opcode(uint16_t opcode)
 
 static int __fastcall vcs_script_hook_process_one(VCSScript *script)
 {
+    if (InterlockedCompareExchange(&g_vcs_script_rt.pending_start, 0, 1) == 1) {
+        uint32_t pending_ip = (uint32_t)InterlockedCompareExchange(&g_vcs_script_rt.pending_start_ip, 0, 0);
+        if (g_vcs_script_rt.start_new && pending_ip < VCS_SCRIPT_SPACE_SIZE)
+            g_vcs_script_rt.start_new(pending_ip);
+    }
     if (!script) return g_vcs_script_rt.orig_process_cmd ? g_vcs_script_rt.orig_process_cmd(script) : -1;
     uint8_t *space = (uint8_t *)vcs_read_u64(g_vcs_script_rt.scm_block_addr);
     uint32_t ip = script->current_ip;
@@ -278,6 +285,14 @@ static inline VCSScript *vcs_script_start_new(uint32_t ip)
 {
     if (!g_vcs_script_rt.start_new || ip >= VCS_SCRIPT_SPACE_SIZE) return NULL;
     return g_vcs_script_rt.start_new(ip);
+}
+
+static inline int vcs_script_start_new_deferred(uint32_t ip)
+{
+    if (!g_vcs_script_rt.start_new || ip >= VCS_SCRIPT_SPACE_SIZE) return 0;
+    InterlockedExchange(&g_vcs_script_rt.pending_start_ip, (LONG)ip);
+    InterlockedExchange(&g_vcs_script_rt.pending_start, 1);
+    return 1;
 }
 
 /* ---- VCS SCM command definitions (from the game binary / VCS opcode set) ---- */

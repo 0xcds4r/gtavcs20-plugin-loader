@@ -60,6 +60,7 @@ Use `binary_hash` as the exact build identifier.
 - `examples/waterfx/` — water shader plugin with an F8 settings menu (`waterfx.dll`, uses `make waterfx`).
 - `examples/affinity/` — one-shot process/thread priority boost plus full CPU affinity mask check (`affinity.dll`, uses `make affinity`).
 - `examples/drawdistance/` — raises far world draw distance/LOD and the main camera far clip (`drawdistance.dll`, uses `make drawdistance`).
+- `examples/carspawn/` — test plugin for the scripting API: pressing F7 runs SCM commands to spawn an Infernus near the camera (`carspawn.dll`, uses `make carspawn`). Config: `plugins/carspawn.cfg` (`[CarSpawn] key=118 model=270`).
 
 `include/vcsplugin.h` already includes `vcsmemory.h` and `vcsplugin_util.h`, so a plugin only needs one include. Shared helpers for plugin paths, logging and config reading live in `include/vcsplugin_util.h`:
 
