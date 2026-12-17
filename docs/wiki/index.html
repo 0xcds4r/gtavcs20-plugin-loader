@@ -69,9 +69,9 @@ footer{margin-top:30px;color:var(--pink);font-size:.9rem;text-align:center}
       <pre><code>#include &lt;windows.h&gt;
 #include "vcsplugin.h"
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
     /* ctx-&gt;base + RVA, ctx-&gt;binary_hash, ctx-&gt;mods_loaded, ... */
 }</code></pre>
       <p>Build a 64-bit DLL with mingw-w64:</p>
@@ -79,10 +79,10 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
   -o myplugin.dll myplugin.c -Wl,--kill-at -static-libgcc</code></pre>
       <p>Create <code>plugins/</code> next to <code>gta_vcs.exe</code>, copy <code>myplugin.dll</code> into it and start the game. The loader writes <code>plugins/loader.log</code>.</p>
 
-      <h3>Plugin context (API v2)</h3>
+      <h3>Plugin context (API v3)</h3>
       <table>
         <tr><th>Field</th><th>Meaning</th></tr>
-        <tr><td><code>api_version</code></td><td>Struct/API version; check that it is at least 2.</td></tr>
+        <tr><td><code>api_version</code></td><td>Struct/API version; check that it is at least 3.</td></tr>
         <tr><td><code>base</code></td><td>Runtime image base of <code>gta_vcs.exe</code>.</td></tr>
         <tr><td><code>image_size</code></td><td>PE <code>SizeOfImage</code>.</td></tr>
         <tr><td><code>binary_hash</code></td><td>FNV-1a 64 hash of the game executable on disk — useful for logging, but do not hard-gate on it if addresses are resolved by signatures.</td></tr>
@@ -102,7 +102,7 @@ static void init_hook(uintptr_t base)
     if (!vcs_find_pattern_image(base,
             "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 "
             "F3 0F 11 44 24 08 55 57 48 81 EC 98 02 00 00", &amp;fn))
-        return;
+        return 0;
 
     void *tramp = NULL;
     if (vcs_install_hook(base, fn,
@@ -127,10 +127,10 @@ static void init_hook(uintptr_t base)
 
 static VCSPluginFiles g_files;
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
-    if (!vcs_plugin_files_init(&amp;g_files, (const void *)&amp;VCSPLUGIN_Init, "myplugin")) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
+    if (!vcs_plugin_files_init(&amp;g_files, (const void *)&amp;VCSPLUGIN_Init, "myplugin")) return 0;
     float scale = vcs_cfg_get_float(g_files.cfg_path, "MyPlugin", "scale", 1.0f, 0.1f, 100.0f);
     vcs_plugin_log(g_files.log_path, "init scale=%.2f", scale);
 }</code></pre>
@@ -167,9 +167,9 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
       <pre><code>#include &lt;windows.h&gt;
 #include "vcsplugin.h"
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
     /* ctx-&gt;base + RVA, ctx-&gt;binary_hash, ctx-&gt;mods_loaded, ... */
 }</code></pre>
       <p>Сборка 64-битной DLL через mingw-w64:</p>
@@ -177,10 +177,10 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
   -o myplugin.dll myplugin.c -Wl,--kill-at -static-libgcc</code></pre>
       <p>Создайте папку <code>plugins/</code> рядом с <code>gta_vcs.exe</code>, положите туда <code>myplugin.dll</code> и запустите игру. Лог загрузчика: <code>plugins/loader.log</code>.</p>
 
-      <h3>Контекст плагина (API v2)</h3>
+      <h3>Контекст плагина (API v3)</h3>
       <table>
         <tr><th>Поле</th><th>Значение</th></tr>
-        <tr><td><code>api_version</code></td><td>Версия структуры/API; проверяйте, что не меньше 2.</td></tr>
+        <tr><td><code>api_version</code></td><td>Версия структуры/API; проверяйте, что не меньше 3.</td></tr>
         <tr><td><code>base</code></td><td>Runtime-база образа <code>gta_vcs.exe</code>.</td></tr>
         <tr><td><code>image_size</code></td><td>PE <code>SizeOfImage</code>.</td></tr>
         <tr><td><code>binary_hash</code></td><td>FNV-1a 64 хеш исполняемого файла на диске — удобно для логов, но не стоит жёстко блокировать работу, если адреса ищутся по сигнатурам.</td></tr>
@@ -200,7 +200,7 @@ static void init_hook(uintptr_t base)
     if (!vcs_find_pattern_image(base,
             "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 "
             "F3 0F 11 44 24 08 55 57 48 81 EC 98 02 00 00", &amp;fn))
-        return;
+        return 0;
 
     void *tramp = NULL;
     if (vcs_install_hook(base, fn,
@@ -225,10 +225,10 @@ static void init_hook(uintptr_t base)
 
 static VCSPluginFiles g_files;
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
-    if (!vcs_plugin_files_init(&amp;g_files, (const void *)&amp;VCSPLUGIN_Init, "myplugin")) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
+    if (!vcs_plugin_files_init(&amp;g_files, (const void *)&amp;VCSPLUGIN_Init, "myplugin")) return 0;
     float scale = vcs_cfg_get_float(g_files.cfg_path, "MyPlugin", "scale", 1.0f, 0.1f, 100.0f);
     vcs_plugin_log(g_files.log_path, "init scale=%.2f", scale);
 }</code></pre>
@@ -295,10 +295,10 @@ static int my_opcode(VCSScript *script, uint16_t opcode, void *userdata)
     return VCS_SCRIPT_CONTINUE; /* 0 = next command this frame; VCS_SCRIPT_YIELD (1) = stop for this frame */
 }
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
-    if (!vcs_script_init(ctx-&gt;base)) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
+    if (!vcs_script_init(ctx-&gt;base)) return 0;
     vcs_script_register_opcode(0x0E00, my_opcode, NULL);
 }</code></pre>
       <ul>
@@ -343,10 +343,10 @@ static int my_opcode(VCSScript *script, uint16_t opcode, void *userdata)
     return VCS_SCRIPT_CONTINUE; /* 0 = следующая команда в кадре; VCS_SCRIPT_YIELD (1) = пауза до следующего кадра */
 }
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
-    if (!vcs_script_init(ctx-&gt;base)) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
+    if (!vcs_script_init(ctx-&gt;base)) return 0;
     vcs_script_register_opcode(0x0E00, my_opcode, NULL);
 }</code></pre>
       <ul>
@@ -411,8 +411,8 @@ if (vcs_iat_find_slot(base, "d3d9.dll", "Direct3DCreate9", &amp;slot)) {
       <h3>Hooks and trampolines</h3>
       <p><code>vcs_install_hook(image_base, target, prologue_sig, hook_fn, &amp;orig_fn)</code> validates the prologue signature, copies the full prologue bytes into an executable trampoline, appends an absolute jump back to <code>target + prologue_len</code>, and patches <code>target</code> with a 5-byte <code>E9</code> jump to a relay that jumps to <code>hook_fn</code>. The prologue length must be between 5 and <code>0x50</code> bytes. The trampoline is allocated near the image base so the <code>E9 rel32</code> reaches the relay.</p>
       <pre><code>uintptr_t fn = 0;
-if (!vcs_find_pattern_image(base, SIG_FN, &amp;fn)) return;
-if (!vcs_check_prologue_pattern(fn, SIG_PROLOGUE)) return;
+if (!vcs_find_pattern_image(base, SIG_FN, &amp;fn)) return 0;
+if (!vcs_check_prologue_pattern(fn, SIG_PROLOGUE)) return 0;
 
 void *orig = NULL;
 if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
@@ -429,11 +429,11 @@ if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
 static const char *SIG = "48 8B 05 ?? ?? ?? ?? 48 8B 00";
 static uintptr_t g_global;
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
     uintptr_t hit = 0;
-    if (!vcs_find_pattern_image(ctx-&gt;base, SIG, &amp;hit)) return;
+    if (!vcs_find_pattern_image(ctx-&gt;base, SIG, &amp;hit)) return 0;
     g_global = vcs_resolve_rip32(hit, 7, 3); /* mov rax,[rip+disp] */
 }</code></pre>
       <p>Available in the repository: <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsmemory.h">include/vcsmemory.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcs_scan.h">include/vcs_scan.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsplugin.h">include/vcsplugin.h</a>.</p>
@@ -490,8 +490,8 @@ if (vcs_iat_find_slot(base, "d3d9.dll", "Direct3DCreate9", &amp;slot)) {
       <h3>Хуки и трамплины</h3>
       <p><code>vcs_install_hook(image_base, target, prologue_sig, hook_fn, &amp;orig_fn)</code> проверяет сигнатуру пролога, копирует полные байты пролога в исполняемый трамплин, добавляет абсолютный прыжок назад на <code>target + prologue_len</code> и патчит <code>target</code> 5-байтным <code>E9</code> на relay, который прыгает в <code>hook_fn</code>. Длина пролога — от 5 до <code>0x50</code> байт. Трамплин выделяется рядом с базой образа, чтобы <code>E9 rel32</code> доставал до relay.</p>
       <pre><code>uintptr_t fn = 0;
-if (!vcs_find_pattern_image(base, SIG_FN, &amp;fn)) return;
-if (!vcs_check_prologue_pattern(fn, SIG_PROLOGUE)) return;
+if (!vcs_find_pattern_image(base, SIG_FN, &amp;fn)) return 0;
+if (!vcs_check_prologue_pattern(fn, SIG_PROLOGUE)) return 0;
 
 void *orig = NULL;
 if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
@@ -508,11 +508,11 @@ if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
 static const char *SIG = "48 8B 05 ?? ?? ?? ?? 48 8B 00";
 static uintptr_t g_global;
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
     uintptr_t hit = 0;
-    if (!vcs_find_pattern_image(ctx-&gt;base, SIG, &amp;hit)) return;
+    if (!vcs_find_pattern_image(ctx-&gt;base, SIG, &amp;hit)) return 0;
     g_global = vcs_resolve_rip32(hit, 7, 3); /* mov rax,[rip+disp] */
 }</code></pre>
       <p>Файлы в репозитории: <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsmemory.h">include/vcsmemory.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcs_scan.h">include/vcs_scan.h</a>, <a href="https://github.com/0xcds4r/gtavcs20-plugin-loader/blob/main/include/vcsplugin.h">include/vcsplugin.h</a>.</p>

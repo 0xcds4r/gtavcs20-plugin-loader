@@ -349,23 +349,23 @@ static DWORD WINAPI key_thread(LPVOID arg)
     return 0;
 }
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx->api_version < 2) return;
-    if (!vcs_plugin_files_init(&g_files, (const void *)&VCSPLUGIN_Init, "carspawn")) return;
+    if (!ctx || ctx->api_version < 3) return 0;
+    if (!vcs_plugin_files_init(&g_files, (const void *)&VCSPLUGIN_Init, "carspawn")) return 0;
     g_key = vcs_cfg_get_int(g_files.cfg_path, "CarSpawn", "key", DEFAULT_KEY, 1, 254);
     g_model = vcs_cfg_get_int(g_files.cfg_path, "CarSpawn", "model", DEFAULT_MODEL, MODEL_MIN, MODEL_MAX);
     if (!vcs_script_init(ctx->base)) {
         vcs_plugin_log(g_files.log_path, "vcs_script_init failed");
-        return;
+        return 0;
     }
     if (!resolve_game(ctx->base)) {
         vcs_plugin_log(g_files.log_path, "findped signature resolve failed");
-        return;
+        return 0;
     }
     if (!resolve_streaming(ctx->base)) {
         vcs_plugin_log(g_files.log_path, "streaming signature resolve failed");
-        return;
+        return 0;
     }
     if (!resolve_text(ctx->base)) {
         vcs_plugin_log(g_files.log_path, "subtitle text resolve failed (continuing without subtitle)");
@@ -375,4 +375,5 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
                    g_text_get ? "ready" : "none");
     HANDLE th = CreateThread(NULL, 0, key_thread, NULL, 0, NULL);
     if (th) CloseHandle(th);
+    return 1;
 }

@@ -1037,23 +1037,23 @@ static DWORD WINAPI init_thread(LPVOID arg) {
 
 
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
-    if (!ctx || ctx->api_version < 2) return;
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
+    if (!ctx || ctx->api_version < 3) return 0;
     g_base = ctx->base;
     VCSPluginFiles files;
-    if (!vcs_plugin_files_init(&files, (const void *)&VCSPLUGIN_Init, "waterfx")) return;
+    if (!vcs_plugin_files_init(&files, (const void *)&VCSPLUGIN_Init, "waterfx")) return 0;
     strncpy(g_cfg_path, files.cfg_path, sizeof(g_cfg_path) - 1);
     g_cfg_path[sizeof(g_cfg_path) - 1] = 0;
     strncpy(g_log_path, files.log_path, sizeof(g_log_path) - 1);
     g_log_path[sizeof(g_log_path) - 1] = 0;
     if (!resolve_addresses()) {
         vcs_plugin_log(g_log_path, "waterfx address resolve failed");
-        return;
+        return 0;
     }
     load_cfg();
     if (!install_new_tuning()) {
         vcs_plugin_log(g_log_path, "waterfx hook install failed");
-        return;
+        return 0;
     }
     vcs_plugin_log(g_log_path, "waterfx resolved engine=%llx camera=%llx raster=%llx/%llx/%llx/%llx ped=%llx",
             (unsigned long long)g_engine_global_addr, (unsigned long long)g_camera_global_addr,
@@ -1063,4 +1063,5 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
     vcs_plugin_log(g_log_path, "waterfx init ok");
     HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
     if (th) CloseHandle(th);
+    return 1;
 }

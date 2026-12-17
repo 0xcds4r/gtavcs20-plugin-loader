@@ -31,15 +31,17 @@ GTAVCS20/
 
 ## Плагины
 
-- Любая x64 `*.dll` из `plugins/` загружается через `LoadLibraryA` при старте.
-- Плагин может экспортировать `void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)`; функция вызывается сразу после загрузки.
-- Лог загрузчика: `plugins/loader.log`.
+- Плагинами считаются только x64 `*.dll` из `plugins/`, экспортирующие `VCSPLUGIN_Init`; остальные DLL пропускаются и пишутся в лог.
+- Плагины загружаются в алфавитном порядке через `LoadLibraryA`, затем вызывается `int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)`. Верните `1` при успехе и `0` при ошибке (такой плагин не считается загруженным).
+- Загрузка выполняется в рабочем потоке вне `DllMain`/loader lock.
+- Фатальное исключение в `VCSPLUGIN_Init` перехватывается, пишется в лог с базой/смещением плагина, после чего загрузчик продолжает загрузку остальных плагинов.
+- Лог загрузчика: `plugins/loader.log` (с временем, очищается при старте, содержит базу и размер каждого плагина).
 
 `VCSPLUGIN_Context` описан в `include/vcsplugin.h`:
 
 ```c
 typedef struct VCSPLUGIN_Context {
-    uint32_t api_version;    /* версия API/структуры, сейчас 2 */
+    uint32_t api_version;    /* версия API/структуры, сейчас 3 */
     uint32_t struct_size;
     uintptr_t base;          /* база образа gta_vcs.exe */
     size_t image_size;       /* PE SizeOfImage */
@@ -48,7 +50,7 @@ typedef struct VCSPLUGIN_Context {
     uint32_t file_version_ls;/* PE-версия файла LS (0, если ресурс версии отсутствует) */
     uint64_t binary_hash;    /* FNV-1a 64 от gta_vcs.exe на диске */
     uint32_t mods_loaded;    /* успешно загруженные плагины */
-    uint32_t mods_total;     /* DLL-плагины, найденные в plugins/ */
+    uint32_t mods_total;     /* валидные DLL-плагины, найденные в plugins/ */
 } VCSPLUGIN_Context;
 ```
 
@@ -111,10 +113,12 @@ vcs_script_command(&scm_create_car, 270, (double)x, (double)y, (double)z, &car);
 
 static const VCSPLUGIN_Context *g_ctx;
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
+    if (!ctx || ctx->api_version < 3) return 0;
     g_ctx = ctx;
     /* Используйте g_ctx->base + 0x... для вызова/записи памяти игры. */
+    return 1;
 }
 ```
 

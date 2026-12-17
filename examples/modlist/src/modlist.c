@@ -139,17 +139,17 @@ static int resolve_addresses(uintptr_t base, uintptr_t *print_fn, uintptr_t *set
     return 1;
 }
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
+    if (!ctx || ctx->api_version < 3)
+        return 0;
     g_ctx = ctx;
-    if (!ctx || ctx->api_version < 2)
-        return;
     if (!vcs_plugin_files_init(&g_files, (const void *)&VCSPLUGIN_Init, "modlist"))
-        return;
+        return 0;
     uintptr_t print_fn = 0, set_color = 0, set_scale = 0;
     if (!resolve_addresses(ctx->base, &print_fn, &set_color, &set_scale)) {
         vcs_plugin_log(g_files.log_path, "modlist address resolve failed");
-        return;
+        return 0;
     }
     g_set_color = (SetColorFn)set_color;
     g_set_scale = (SetScaleFn)set_scale;
@@ -158,7 +158,8 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
         g_orig_print = (PrintStringFn)tramp;
         vcs_plugin_log(g_files.log_path, "modlist init ok loaded=%u total=%u",
                        (unsigned)ctx->mods_loaded, (unsigned)ctx->mods_total);
-    } else {
-        vcs_plugin_log(g_files.log_path, "modlist print hook install failed");
+        return 1;
     }
+    vcs_plugin_log(g_files.log_path, "modlist print hook install failed");
+    return 0;
 }

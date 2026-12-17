@@ -6,7 +6,7 @@
 #include "vcsplugin_util.h"
 #include "vcsscripting.h"
 
-#define VCSPLUGIN_API_VERSION 2
+#define VCSPLUGIN_API_VERSION 3
 
 typedef struct VCSPLUGIN_Context {
     uint32_t api_version;
@@ -18,5 +18,5 @@ typedef struct VCSPLUGIN_Context {
     uint32_t file_version_ls;/* VS_FIXEDFILEINFO dwFileVersionLS, 0 if absent */
     uint64_t binary_hash;    /* FNV-1a 64 of gta_vcs.exe on disk */
     uint32_t mods_loaded;    /* plugins loaded successfully */
-    uint32_t mods_total;     /* plugin DLLs found in plugins/ */
+    uint32_t mods_total;     /* valid plugin DLLs found in plugins/ */
 } VCSPLUGIN_Context;

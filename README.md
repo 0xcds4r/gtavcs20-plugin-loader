@@ -31,15 +31,17 @@ Or run `make install` with `GAME_DIR=/path/to/game/folder`.
 
 ## Plugins
 
-- Any x64 `*.dll` in `plugins/` is loaded with `LoadLibraryA` at startup.
-- A plugin can optionally export `void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)`; it is called right after loading.
-- Loader log: `plugins/loader.log`.
+- Only x64 `*.dll` files in `plugins/` that export `VCSPLUGIN_Init` are plugins; other DLLs are skipped and logged.
+- Plugins are loaded in alphabetical order with `LoadLibraryA`, then `int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)` is called. Return `1` on success, `0` on failure (not counted as loaded).
+- Loading runs on a worker thread outside `DllMain`/loader lock.
+- A fatal exception during `VCSPLUGIN_Init` is caught, logged with plugin base/offset, and the loader continues with the next plugin.
+- Loader log: `plugins/loader.log` (timestamped, truncated each start, includes each plugin's module base/size).
 
 `VCSPLUGIN_Context` is defined in `include/vcsplugin.h`:
 
 ```c
 typedef struct VCSPLUGIN_Context {
-    uint32_t api_version;    /* struct/API version, currently 2 */
+    uint32_t api_version;    /* struct/API version, currently 3 */
     uint32_t struct_size;
     uintptr_t base;          /* image base of gta_vcs.exe */
     size_t image_size;       /* PE SizeOfImage */
@@ -48,7 +50,7 @@ typedef struct VCSPLUGIN_Context {
     uint32_t file_version_ls;/* PE file version LS (0 if no version resource) */
     uint64_t binary_hash;    /* FNV-1a 64 of gta_vcs.exe on disk */
     uint32_t mods_loaded;    /* plugins loaded successfully */
-    uint32_t mods_total;     /* plugin DLLs found in plugins/ */
+    uint32_t mods_total;     /* valid plugin DLLs found in plugins/ */
 } VCSPLUGIN_Context;
 ```
 
@@ -111,10 +113,12 @@ Minimal plugin:
 
 static const VCSPLUGIN_Context *g_ctx;
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
+    if (!ctx || ctx->api_version < 3) return 0;
     g_ctx = ctx;
     /* Use g_ctx->base + 0x... to call/write game memory. */
+    return 1;
 }
 ```
 

@@ -2,6 +2,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <setjmp.h>
 #include "../include/vcsplugin.h"
 
 static HMODULE g_self;
@@ -28,19 +29,33 @@ typedef struct {
 static void log_line(const char *fmt, ...)
 {
     char msg[1024];
+    SYSTEMTIME st;
     va_list ap;
+    int hdr;
     int n;
 
     if (!g_log_path[0])
         return;
 
+    GetLocalTime(&st);
+    hdr = snprintf(msg, sizeof(msg), "[%04u-%02u-%02u %02u:%02u:%02u.%03u] ",
+                   (unsigned)st.wYear, (unsigned)st.wMonth, (unsigned)st.wDay,
+                   (unsigned)st.wHour, (unsigned)st.wMinute, (unsigned)st.wSecond,
+                   (unsigned)st.wMilliseconds);
+    if (hdr < 0)
+        return;
+    if (hdr > (int)sizeof(msg) - 4)
+        hdr = (int)sizeof(msg) - 4;
+
     va_start(ap, fmt);
-    n = vsnprintf(msg, sizeof(msg) - 2, fmt, ap);
+    n = vsnprintf(msg + hdr, sizeof(msg) - (size_t)hdr - 2, fmt, ap);
     va_end(ap);
     if (n < 0)
         return;
-    if (n > (int)sizeof(msg) - 2)
-        n = (int)sizeof(msg) - 2;
+    int maxn = (int)sizeof(msg) - hdr - 2;
+    if (n > maxn)
+        n = maxn;
+    n += hdr;
     msg[n++] = '\r';
     msg[n++] = '\n';
 
@@ -52,6 +67,14 @@ static void log_line(const char *fmt, ...)
         WriteFile(h, msg, (DWORD)n, &written, NULL);
         CloseHandle(h);
     }
+}
+
+static void reset_log_file(void)
+{
+    if (!g_log_path[0]) return;
+    HANDLE h = CreateFileA(g_log_path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
 }
 
 static uint64_t hash_file(const char *path)
@@ -152,34 +175,230 @@ static void init_context(void)
     }
 }
 
-static uint32_t count_plugin_dlls(void)
-{
-    char pattern[MAX_PATH];
-    snprintf(pattern, sizeof(pattern), "%s\\*.dll", g_plugins_dir);
+typedef struct PeSection {
+    uint32_t va;
+    uint32_t vsize;
+    uint32_t raw;
+    uint32_t rsize;
+} PeSection;
 
+static int pe_rva_to_offset(const uint8_t *view, size_t size, const PeSection *secs, int nsecs,
+                            uint32_t rva, size_t len, size_t *off_out)
+{
+    for (int i = 0; i < nsecs; i++) {
+        const PeSection *s = &secs[i];
+        if (rva < s->va) continue;
+        uint32_t rel = rva - s->va;
+        if (rel > s->rsize || len > (size_t)(s->rsize - rel)) continue;
+        size_t off = (size_t)s->raw + rel;
+        if (off > size || len > size - off) continue;
+        *off_out = off;
+        return 1;
+    }
+    (void)view;
+    return 0;
+}
+
+static int file_exports_vcsplugin_init(const char *path)
+{
+    int found = 0;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    LARGE_INTEGER fsize;
+    if (!GetFileSizeEx(file, &fsize) || fsize.QuadPart < 0x40 || fsize.QuadPart > (LONGLONG)0x40000000) {
+        CloseHandle(file);
+        return 0;
+    }
+    size_t size = (size_t)fsize.QuadPart;
+    HANDLE map = CreateFileMappingA(file, NULL, PAGE_READONLY, 0, 0, NULL);
+    if (!map) { CloseHandle(file); return 0; }
+    const uint8_t *view = (const uint8_t *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+    if (!view) { CloseHandle(map); CloseHandle(file); return 0; }
+
+    uint16_t dos_magic = 0;
+    memcpy(&dos_magic, view, sizeof(dos_magic));
+    uint32_t pe_off = 0;
+    if (dos_magic != IMAGE_DOS_SIGNATURE || size < 0x40) goto done;
+    memcpy(&pe_off, view + 0x3C, 4);
+    if (pe_off > size || size - pe_off < 0x18) goto done;
+
+    uint32_t nt_sig = 0;
+    memcpy(&nt_sig, view + pe_off, 4);
+    if (nt_sig != IMAGE_NT_SIGNATURE) goto done;
+    uint16_t magic = 0, nsecs = 0, opt_size = 0;
+    memcpy(&magic, view + pe_off + 0x18, 2);
+    memcpy(&nsecs, view + pe_off + 6, 2);
+    memcpy(&opt_size, view + pe_off + 20, 2);
+    if (magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC || nsecs == 0 || nsecs > 96 || opt_size < 0x78) goto done;
+    if (pe_off + 0x18 + 0x70 + 8 > size) goto done;
+
+    uint32_t export_rva = 0, export_size = 0;
+    memcpy(&export_rva, view + pe_off + 0x18 + 0x70, 4);
+    memcpy(&export_size, view + pe_off + 0x18 + 0x74, 4);
+    if (!export_rva || export_size < sizeof(IMAGE_EXPORT_DIRECTORY)) goto done;
+
+    size_t sec_off = (size_t)pe_off + 24 + (size_t)opt_size;
+    if (sec_off > size || (size_t)nsecs * 40 > size - sec_off) goto done;
+    PeSection secs[96];
+    for (int i = 0; i < nsecs; i++) {
+        const uint8_t *sh = view + sec_off + (size_t)i * 40;
+        memcpy(&secs[i].vsize, sh + 8, 4);
+        memcpy(&secs[i].va, sh + 12, 4);
+        memcpy(&secs[i].rsize, sh + 16, 4);
+        memcpy(&secs[i].raw, sh + 20, 4);
+    }
+
+    size_t exp_off = 0;
+    if (!pe_rva_to_offset(view, size, secs, nsecs, export_rva, sizeof(IMAGE_EXPORT_DIRECTORY), &exp_off))
+        goto done;
+    IMAGE_EXPORT_DIRECTORY exp;
+    memcpy(&exp, view + exp_off, sizeof(exp));
+    if (exp.NumberOfNames == 0 || exp.NumberOfNames >= 4096) goto done;
+    size_t names_off = 0;
+    if (!pe_rva_to_offset(view, size, secs, nsecs, exp.AddressOfNames, (size_t)exp.NumberOfNames * 4, &names_off))
+        goto done;
+    static const char needle[] = "VCSPLUGIN_Init";
+    for (uint32_t i = 0; i < exp.NumberOfNames && !found; i++) {
+        uint32_t name_rva = 0;
+        memcpy(&name_rva, view + names_off + (size_t)i * 4, 4);
+        size_t name_off = 0;
+        if (!pe_rva_to_offset(view, size, secs, nsecs, name_rva, sizeof(needle), &name_off))
+            continue;
+        if (memcmp(view + name_off, needle, sizeof(needle)) == 0) found = 1;
+    }
+
+done:
+    UnmapViewOfFile(view);
+    CloseHandle(map);
+    CloseHandle(file);
+    return found;
+}
+
+static void module_range(HMODULE mod, uintptr_t *base, size_t *size)
+{
+    uintptr_t m = (uintptr_t)mod;
+    *base = m;
+    *size = 0;
+    if (!m || !vcs_memory_readable(m, sizeof(IMAGE_DOS_HEADER))) return;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)m;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    uintptr_t nt_addr = m + (uintptr_t)dos->e_lfanew;
+    if (!vcs_memory_readable(nt_addr, sizeof(IMAGE_NT_HEADERS64))) return;
+    const IMAGE_NT_HEADERS64 *nt = (const IMAGE_NT_HEADERS64 *)nt_addr;
+    if (nt->Signature == IMAGE_NT_SIGNATURE)
+        *size = nt->OptionalHeader.SizeOfImage;
+}
+
+static jmp_buf g_init_jmp;
+static volatile LONG g_init_guard;
+static DWORD g_init_exc_code;
+static uintptr_t g_init_exc_addr;
+static ULONG_PTR g_init_exc_fault;
+
+static LONG CALLBACK init_veh_handler(PEXCEPTION_POINTERS ep)
+{
+    if (!g_init_guard || !ep || !ep->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
+    DWORD code = ep->ExceptionRecord->ExceptionCode;
+    switch (code) {
+    case EXCEPTION_ACCESS_VIOLATION:
+    case EXCEPTION_IN_PAGE_ERROR:
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+    case EXCEPTION_FLT_DIVIDE_BY_ZERO:
+    case EXCEPTION_STACK_OVERFLOW:
+        break;
+    default:
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    g_init_exc_code = code;
+    g_init_exc_addr = (uintptr_t)ep->ExceptionRecord->ExceptionAddress;
+    g_init_exc_fault = (ep->ExceptionRecord->NumberParameters >= 2)
+        ? ep->ExceptionRecord->ExceptionInformation[1] : 0;
+    InterlockedExchange(&g_init_guard, 0);
+    longjmp(g_init_jmp, 1);
+}
+
+typedef int (__cdecl *VcsPluginInitFn)(const VCSPLUGIN_Context *);
+
+static int run_plugin_init(VcsPluginInitFn init, uintptr_t mbase, size_t msize)
+{
+    g_init_exc_code = 0;
+    g_init_exc_addr = 0;
+    g_init_exc_fault = 0;
+    if (setjmp(g_init_jmp) == 0) {
+        log_line("  calling VCSPLUGIN_Init");
+        InterlockedExchange(&g_init_guard, 1);
+        int result = init(&g_ctx);
+        InterlockedExchange(&g_init_guard, 0);
+        if (result) return 1;
+        log_line("  VCSPLUGIN_Init returned failure (0)");
+        return 0;
+    }
+    uintptr_t off = (g_init_exc_addr >= mbase && g_init_exc_addr < mbase + msize)
+        ? (g_init_exc_addr - mbase) : 0;
+    log_line("  CRASHED in VCSPLUGIN_Init: code=0x%08lx at 0x%llx (module+0x%llx) fault=0x%llx",
+             (unsigned long)g_init_exc_code,
+             (unsigned long long)g_init_exc_addr,
+             (unsigned long long)off,
+             (unsigned long long)g_init_exc_fault);
+    return 0;
+}
+
+typedef struct PluginEntry {
+    char name[MAX_PATH];
+    char full[MAX_PATH];
+} PluginEntry;
+
+#define MAX_PLUGINS 256
+
+static int plugin_entry_cmp(const void *a, const void *b)
+{
+    return strcmp(((const PluginEntry *)a)->name, ((const PluginEntry *)b)->name);
+}
+
+static int collect_plugins(PluginEntry *list, int max_list, int *dlls_seen)
+{
+    char pattern[MAX_PATH + 16];
+    snprintf(pattern, sizeof(pattern), "%s\\*.dll", g_plugins_dir);
+    *dlls_seen = 0;
+    int count = 0;
     WIN32_FIND_DATAA fd;
     HANDLE find = FindFirstFileA(pattern, &fd);
-    if (find == INVALID_HANDLE_VALUE)
-        return 0;
-
-    uint32_t total = 0;
+    if (find == INVALID_HANDLE_VALUE) return 0;
     do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-            total++;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        (*dlls_seen)++;
+        char full[MAX_PATH + 16];
+        snprintf(full, sizeof(full), "%s\\%s", g_plugins_dir, fd.cFileName);
+        if (!file_exports_vcsplugin_init(full)) {
+            log_line("skipping %s (no VCSPLUGIN_Init export)", fd.cFileName);
+            continue;
+        }
+        if (count < max_list) {
+            strncpy(list[count].name, fd.cFileName, sizeof(list[count].name) - 1);
+            list[count].name[sizeof(list[count].name) - 1] = '\0';
+            strncpy(list[count].full, full, sizeof(list[count].full) - 1);
+            list[count].full[sizeof(list[count].full) - 1] = '\0';
+            count++;
+        } else {
+            log_line("skipping %s (plugin limit %d reached)", fd.cFileName, max_list);
+        }
     } while (FindNextFileA(find, &fd));
     FindClose(find);
-    return total;
+    if (count > 1) qsort(list, (size_t)count, sizeof(list[0]), plugin_entry_cmp);
+    return count;
 }
 
 static void load_plugins(void)
 {
+    reset_log_file();
     init_paths();
     init_context();
-    g_ctx.mods_total = count_plugin_dlls();
-    g_ctx.mods_loaded = 0;
 
-    log_line("=== VCS plugin loader (API v%u) === dir=%s",
-             (unsigned)VCSPLUGIN_API_VERSION, g_plugins_dir);
+    log_line("=== VCS plugin loader (API v%u) ===", (unsigned)VCSPLUGIN_API_VERSION);
+    log_line("dir=%s", g_plugins_dir);
     log_line("game base=0x%llx size=0x%llx hash=0x%016llx version=%u.%u.%u.%u",
              (unsigned long long)g_ctx.base,
              (unsigned long long)g_ctx.image_size,
@@ -189,41 +408,46 @@ static void load_plugins(void)
              (unsigned)(g_ctx.file_version_ls >> 16),
              (unsigned)(g_ctx.file_version_ls & 0xffff));
 
-    char pattern[MAX_PATH];
-    snprintf(pattern, sizeof(pattern), "%s\\*.dll", g_plugins_dir);
-
-    WIN32_FIND_DATAA fd;
-    HANDLE find = FindFirstFileA(pattern, &fd);
-    if (find == INVALID_HANDLE_VALUE) {
-        log_line("no plugins found");
+    PluginEntry plugins[MAX_PLUGINS];
+    int dlls_seen = 0;
+    int plugin_count = collect_plugins(plugins, MAX_PLUGINS, &dlls_seen);
+    g_ctx.mods_total = (uint32_t)plugin_count;
+    g_ctx.mods_loaded = 0;
+    if (plugin_count == 0) {
+        log_line("no plugins found (dlls scanned: %d)", dlls_seen);
         return;
     }
 
-    do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-            continue;
+    AddVectoredExceptionHandler(1, init_veh_handler);
 
-        char full[MAX_PATH];
-        snprintf(full, sizeof(full), "%s\\%s", g_plugins_dir, fd.cFileName);
-
-        log_line("loading %s", fd.cFileName);
-        HMODULE mod = LoadLibraryA(full);
+    for (int i = 0; i < plugin_count; i++) {
+        log_line("loading %s", plugins[i].name);
+        HMODULE mod = LoadLibraryA(plugins[i].full);
         if (!mod) {
             log_line("  FAILED: LoadLibrary error %lu", (unsigned long)GetLastError());
             continue;
         }
 
-        g_ctx.mods_loaded++;
-        typedef void (*InitFn)(const VCSPLUGIN_Context *);
-        InitFn init = (InitFn)GetProcAddress(mod, "VCSPLUGIN_Init");
-        if (init) {
-            log_line("  calling VCSPLUGIN_Init");
-            init(&g_ctx);
-        }
-        log_line("  loaded OK");
-    } while (FindNextFileA(find, &fd));
+        uintptr_t mbase = 0;
+        size_t msize = 0;
+        module_range(mod, &mbase, &msize);
+        log_line("  module base=0x%llx size=0x%llx", (unsigned long long)mbase, (unsigned long long)msize);
 
-    FindClose(find);
+        VcsPluginInitFn init = (VcsPluginInitFn)(void *)GetProcAddress(mod, "VCSPLUGIN_Init");
+        if (!init) {
+            log_line("  skipped: missing VCSPLUGIN_Init export");
+            continue;
+        }
+
+        int ok = run_plugin_init(init, mbase, msize);
+        if (ok) {
+            g_ctx.mods_loaded++;
+            log_line("  loaded OK");
+        } else {
+            log_line("  NOT loaded");
+        }
+    }
+
     log_line("=== done: %u / %u plugin(s) loaded ===",
              (unsigned)g_ctx.mods_loaded, (unsigned)g_ctx.mods_total);
 }

@@ -65,45 +65,45 @@ static DWORD WINAPI scale_worker(LPVOID arg)
     return 0;
 }
 
-__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+__declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
-    if (!ctx || ctx->api_version < 2) return;
-    if (!vcs_plugin_files_init(&g_files, (const void *)&VCSPLUGIN_Init, "drawdistance")) return;
+    if (!ctx || ctx->api_version < 3) return 0;
+    if (!vcs_plugin_files_init(&g_files, (const void *)&VCSPLUGIN_Init, "drawdistance")) return 0;
     g_scale = vcs_cfg_get_float(g_files.cfg_path, "DrawDistance", "scale", 3.0f, 0.1f, 20.0f);
     g_far_clip = vcs_cfg_get_float(g_files.cfg_path, "DrawDistance", "far_clip", 3500.0f, 100.0f, 50000.0f);
 
     uintptr_t lod_match = 0, cam_match = 0, far_match = 0;
     if (!vcs_find_pattern_image(ctx->base, SIG_LOD_WRITE, &lod_match)) {
         vcs_plugin_log(g_files.log_path, "lod scale signature not found");
-        return;
+        return 0;
     }
     g_lod_scale_addr = vcs_resolve_rip32(lod_match + 12, 8, 4);
     if (!g_lod_scale_addr || !vcs_memory_readable(g_lod_scale_addr, 4)) {
         vcs_plugin_log(g_files.log_path, "lod scale address invalid: %llx", (unsigned long long)g_lod_scale_addr);
-        return;
+        return 0;
     }
     if (!vcs_find_pattern_image(ctx->base, SIG_MAIN_CAMERA, &cam_match)) {
         vcs_plugin_log(g_files.log_path, "main camera signature not found");
-        return;
+        return 0;
     }
     g_main_camera_addr = vcs_resolve_rip32(cam_match + 25, 7, 3);
     if (!g_main_camera_addr || !vcs_memory_readable(g_main_camera_addr, 8)) {
         vcs_plugin_log(g_files.log_path, "main camera address invalid: %llx", (unsigned long long)g_main_camera_addr);
-        return;
+        return 0;
     }
     if (!vcs_find_pattern_image(ctx->base, SIG_SETFAR_BODY, &far_match)) {
         vcs_plugin_log(g_files.log_path, "setfar signature not found");
-        return;
+        return 0;
     }
     uintptr_t far_fn = vcs_find_function_start(ctx->base, far_match);
     if (!far_fn) {
         vcs_plugin_log(g_files.log_path, "setfar function start not found");
-        return;
+        return 0;
     }
     void *tramp = NULL;
     if (!vcs_install_hook(ctx->base, far_fn, SIG_SETFAR_PROLOGUE, (void *)&hook_set_far_plane, &tramp)) {
         vcs_plugin_log(g_files.log_path, "setfar hook install failed at %llx", (unsigned long long)far_fn);
-        return;
+        return 0;
     }
     g_orig_set_far_plane = (SetFarPlaneFn)tramp;
     float initial_lod = *(volatile float *)g_lod_scale_addr;
@@ -114,4 +114,5 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
             (unsigned long long)far_fn, tramp);
     HANDLE th = CreateThread(NULL, 0, scale_worker, NULL, 0, NULL);
     if (th) CloseHandle(th);
+    return 1;
 }
