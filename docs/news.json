@@ -2,6 +2,17 @@
   {
     "date": "2026-12-18",
     "type": "release",
+    "title": "Версия 0.5.18",
+    "title_en": "Version 0.5.18",
+    "text": "carspawn: при выходе из режима спауна машина теперь помечается MARK_CAR_AS_NO_LONGER_NEEDED, чтобы игра выгружала её, когда она остаётся далеко позади. Убрана утечка заспауненного транспорта.",
+    "text_en": "carspawn: leaving spawn mode now marks the spawned vehicle as no longer needed so the game can clean it up when left far behind. Fixed a leak of spawned vehicles.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.18",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-18",
+    "type": "release",
     "title": "Версия 0.5.17",
     "title_en": "Version 0.5.17",
     "text": "Загрузчик: загрузка плагинов вынесена из DllMain, проверяется экспорт VCSPLUGIN_Init (DLL без него пропускаются), логи с временем и базой/размером модулей, перехват падений в VCSPLUGIN_Init, API v3 (VCSPLUGIN_Init возвращает int).",

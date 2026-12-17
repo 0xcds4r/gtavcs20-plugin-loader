@@ -263,7 +263,11 @@ static void leave_mode(void)
         vcs_script_command(&scm_mark_model_as_no_longer_needed, g_spawn_model);
         g_load_pending = 0;
     }
-    vcs_plugin_log(g_files.log_path, "mode left, car handle=0x%x", g_current_car);
+    if (g_current_car) {
+        g_temp_car = g_current_car;
+        vcs_script_command(&scm_mark_car_as_no_longer_needed, &g_temp_car);
+    }
+    vcs_plugin_log(g_files.log_path, "mode left, car handle=0x%x (marked no longer needed)", g_current_car);
     g_current_car = 0;
 }
 
