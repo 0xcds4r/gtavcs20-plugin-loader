@@ -14,10 +14,10 @@
 #define VCS_SCRIPT_YIELD 1
 
 #ifndef VCS_SCRIPT_START_QUEUE
-#define VCS_SCRIPT_START_QUEUE 16
+#define VCS_SCRIPT_START_QUEUE 64
 #endif
 #ifndef VCS_SCRIPT_CALL_SLOTS
-#define VCS_SCRIPT_CALL_SLOTS 8
+#define VCS_SCRIPT_CALL_SLOTS 32
 #endif
 #ifndef VCS_SCRIPT_CALL_SLOT_SIZE
 #define VCS_SCRIPT_CALL_SLOT_SIZE 256
@@ -216,7 +216,11 @@ static int __fastcall vcs_script_hook_process_one(VCSScript *script)
                     if (cs->out_ptrs[i]) *cs->out_ptrs[i] = locals[i];
                     cs->out_ptrs[i] = NULL;
                 }
+                int result = 0;
+                if (g_vcs_script_rt.orig_process_cmd)
+                    result = g_vcs_script_rt.orig_process_cmd(script); /* executes TERMINATE_THIS_SCRIPT */
                 InterlockedExchange(&cs->busy, 0);
+                return result;
             }
         }
         return 0;

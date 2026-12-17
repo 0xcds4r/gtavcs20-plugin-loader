@@ -2,6 +2,29 @@
   {
     "date": "2026-12-17",
     "type": "release",
+    "title": "Версия 0.5.15",
+    "title_en": "Version 0.5.15",
+    "text": "carspawn: режим спауна машины по F7, переключение моделей 170–279 на Q/E, подсказка в субтитре. Исправлены краши при переключении: создание машины ждёт загрузки модели, слоты скриптов освобождаются после завершения, быстрые нажатия схлопываются в одну актуальную модель.",
+    "text_en": "carspawn: F7 car spawn mode, Q/E switches models 170–279 and a subtitle shows the current model and controls. Fixed crashes while cycling: car creation now waits for the model to load, script call slots are released after termination, and rapid key presses collapse into the latest selected model.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.15",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "plugin",
+    "title": "Car Spawn",
+    "title_en": "Car Spawn",
+    "text": "Плагин carspawn: F7 включает режим спауна машины перед игроком, Q/E переключают модели 170–279, текущая модель показывается в субтитре. Повторное F7 выходит из режима.",
+    "text_en": "The carspawn plugin: F7 toggles car spawn mode in front of the player, Q/E cycle models 170–279, and the current model is shown in a subtitle. Pressing F7 again leaves the mode.",
+    "image": "carspawn.png",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/latest/download/carspawn.dll",
+    "link": "Скачать carspawn.dll",
+    "link_en": "Download carspawn.dll"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "release",
     "title": "Версия 0.5.14",
     "title_en": "Version 0.5.14",
     "text": "Добавлена variadic-обёртка vcs_script_command(&scm_..., ...) для вызова SCM-команд одной строкой: кодирует байткод, ставит в очередь, копирует v-аргументы обратно. carspawn переведён на неё.",
