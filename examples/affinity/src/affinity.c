@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 #include "vcsplugin.h"
-#include "vcsplugin_util.h"
 
 static VCSPluginFiles g_files;
 

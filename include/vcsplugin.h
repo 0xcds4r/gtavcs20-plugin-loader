@@ -2,6 +2,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <windows.h>
+#include "vcsmemory.h"
+#include "vcsplugin_util.h"
 
 #define VCSPLUGIN_API_VERSION 2
 

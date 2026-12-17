@@ -61,7 +61,7 @@ typedef struct VCSPLUGIN_Context {
 - `examples/affinity/` — однократный буст приоритетов процесса и потоков и проверка полной маски CPU (`affinity.dll`, собирается через `make affinity`).
 - `examples/drawdistance/` — увеличивает дальность прорисовки/LOD мира и far clip основной камеры (`drawdistance.dll`, собирается через `make drawdistance`).
 
-Общие хелперы для путей, логов и чтения конфигов лежат в `include/vcsplugin_util.h`:
+`include/vcsplugin.h` уже подключает `vcsmemory.h` и `vcsplugin_util.h`, поэтому плагину достаточно одного include. Общие хелперы для путей, логов и чтения конфигов лежат в `include/vcsplugin_util.h`:
 
 - `vcs_plugin_files_init(&files, anchor, "myplugin")` заполняет `files.dir`, `files.log_path` и `files.cfg_path`, вычисляя папку по адресу внутри DLL плагина.
 - `vcs_plugin_log(files.log_path, fmt, ...)` дописывает форматированную строку в лог.

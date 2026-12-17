@@ -2,8 +2,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "vcsplugin.h"
-#include "vcsmemory.h"
-#include "vcsplugin_util.h"
 
 #define MODS_TEXT_SCALE 0.72f
 

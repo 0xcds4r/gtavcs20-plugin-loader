@@ -1,8 +1,6 @@
 #include <windows.h>
 #include <stdint.h>
 #include "vcsplugin.h"
-#include "vcsmemory.h"
-#include "vcsplugin_util.h"
 
 typedef void (__fastcall *SetFarPlaneFn)(void *cam, float far_plane);
 

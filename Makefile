@@ -6,7 +6,7 @@ LDFLAGS := -Wl,--kill-at -static-libgcc -Iinclude
 
 all: libmpg123-0.dll
 
-libmpg123-0.dll: src/dllmain.c src/libmpg123-0.def include/vcsplugin.h
+libmpg123-0.dll: src/dllmain.c src/libmpg123-0.def include/vcsplugin.h include/vcsmemory.h include/vcsplugin_util.h
 	$(CC) $(CFLAGS) -o $@ src/dllmain.c src/libmpg123-0.def $(LDFLAGS)
 
 sample: examples/sample_plugin.c include/vcsplugin.h

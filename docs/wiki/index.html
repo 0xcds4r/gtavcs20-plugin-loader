@@ -89,8 +89,8 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
       </table>
 
       <h3>Finding game code without hardcoded RVA</h3>
-      <p>Include <code>vcsplugin.h</code> and <code>vcsmemory.h</code>, then find functions and globals by byte signatures. The format accepts hex bytes, <code>??</code> for a full wildcard byte and nibble wildcards such as <code>4?</code>. Always validate a prologue before patching.</p>
-      <pre><code>#include "vcsmemory.h"
+      <p><code>vcsplugin.h</code> includes <code>vcsmemory.h</code> and <code>vcsplugin_util.h</code>, so a single include is enough. Find functions and globals by byte signatures. The format accepts hex bytes, <code>??</code> for a full wildcard byte and nibble wildcards such as <code>4?</code>. Always validate a prologue before patching.</p>
+      <pre><code>#include "vcsplugin.h"
 
 static void (*g_orig_print)(float, float, const wchar_t *, unsigned char);
 static void hook_print(float x, float y, const wchar_t *s, unsigned char f);
@@ -113,7 +113,7 @@ static void init_hook(uintptr_t base)
       <pre><code>uintptr_t camera_global = vcs_resolve_rip32(insn_addr, 7, 3); /* lea rcx,[rip+disp] */</code></pre>
 
       <h3>Shared plugin helpers</h3>
-      <p><code>include/vcsplugin_util.h</code> is a header-only helper for the boilerplate every plugin needs: paths, logging and config files.</p>
+      <p><code>include/vcsplugin_util.h</code> (included by <code>vcsplugin.h</code>) provides header-only helpers for the boilerplate every plugin needs: paths, logging and config files.</p>
       <table>
         <tr><th>Function</th><th>Purpose</th></tr>
         <tr><td><code>vcs_plugin_files_init(&amp;files, anchor, "name")</code></td><td>Fills <code>VCSPluginFiles</code> with the DLL directory, <code>name.log</code> and <code>name.cfg</code>, using an address inside the plugin.</td></tr>
@@ -123,7 +123,6 @@ static void init_hook(uintptr_t base)
         <tr><td><code>vcs_cfg_write_file(path, data, len)</code></td><td>Overwrites a text file; returns 1 on success.</td></tr>
       </table>
       <pre><code>#include "vcsplugin.h"
-#include "vcsplugin_util.h"
 
 static VCSPluginFiles g_files;
 
@@ -188,8 +187,8 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
       </table>
 
       <h3>Поиск кода игры без жёстких RVA</h3>
-      <p>Подключите <code>vcsplugin.h</code> и <code>vcsmemory.h</code>, затем ищите функции и глобалки по байтовым сигнатурам. Формат принимает hex-байты, <code>??</code> как полный wildcard-байт и полубайтовые маски вроде <code>4?</code>. Перед патчем всегда проверяйте пролог.</p>
-      <pre><code>#include "vcsmemory.h"
+      <p><code>vcsplugin.h</code> уже подключает <code>vcsmemory.h</code> и <code>vcsplugin_util.h</code>, поэтому достаточно одного include. Ищите функции и глобалки по байтовым сигнатурам. Формат принимает hex-байты, <code>??</code> как полный wildcard-байт и полубайтовые маски вроде <code>4?</code>. Перед патчем всегда проверяйте пролог.</p>
+      <pre><code>#include "vcsplugin.h"
 
 static void (*g_orig_print)(float, float, const wchar_t *, unsigned char);
 static void hook_print(float x, float y, const wchar_t *s, unsigned char f);
@@ -212,7 +211,7 @@ static void init_hook(uintptr_t base)
       <pre><code>uintptr_t camera_global = vcs_resolve_rip32(insn_addr, 7, 3); /* lea rcx,[rip+disp] */</code></pre>
 
       <h3>Общие хелперы плагинов</h3>
-      <p><code>include/vcsplugin_util.h</code> — header-only набор для типовой обвязки каждого плагина: пути, логи и конфиги.</p>
+      <p><code>include/vcsplugin_util.h</code> (подключается через <code>vcsplugin.h</code>) — header-only набор для типовой обвязки каждого плагина: пути, логи и конфиги.</p>
       <table>
         <tr><th>Функция</th><th>Назначение</th></tr>
         <tr><td><code>vcs_plugin_files_init(&amp;files, anchor, "name")</code></td><td>Заполняет <code>VCSPluginFiles</code>: папку DLL, <code>name.log</code> и <code>name.cfg</code> по адресу внутри плагина.</td></tr>
@@ -222,7 +221,6 @@ static void init_hook(uintptr_t base)
         <tr><td><code>vcs_cfg_write_file(path, data, len)</code></td><td>Перезаписывает текстовый файл; возвращает 1 при успехе.</td></tr>
       </table>
       <pre><code>#include "vcsplugin.h"
-#include "vcsplugin_util.h"
 
 static VCSPluginFiles g_files;
 
@@ -327,7 +325,6 @@ if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
 
       <h3>Minimal usage</h3>
       <pre><code>#include "vcsplugin.h"
-#include "vcsmemory.h"
 
 static const char *SIG = "48 8B 05 ?? ?? ?? ?? 48 8B 00";
 static uintptr_t g_global;
@@ -407,7 +404,6 @@ if (vcs_install_hook(base, fn, SIG_PROLOGUE, (void *)&amp;my_hook, &amp;orig))
 
       <h3>Минимальный пример</h3>
       <pre><code>#include "vcsplugin.h"
-#include "vcsmemory.h"
 
 static const char *SIG = "48 8B 05 ?? ?? ?? ?? 48 8B 00";
 static uintptr_t g_global;

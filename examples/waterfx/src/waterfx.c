@@ -4,8 +4,6 @@
 #include <string.h>
 #include <d3d9.h>
 #include "../../../include/vcsplugin.h"
-#include "../../../include/vcsmemory.h"
-#include "../../../include/vcsplugin_util.h"
 #include "water_shaders.h"
 
 
