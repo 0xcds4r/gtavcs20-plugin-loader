@@ -271,6 +271,18 @@ static inline uint64_t vcs_read_u64(uintptr_t addr)
     return value;
 }
 
+static inline uintptr_t vcs_follow_jmp(uintptr_t addr)
+{
+    for (int depth = 0; depth < 8; depth++) {
+        if (!addr || !vcs_memory_readable(addr, 5)) return 0;
+        if (*(const uint8_t *)addr != 0xE9) return addr;
+        uintptr_t target = (uintptr_t)((intptr_t)addr + 5 + (intptr_t)vcs_read_i32(addr + 1));
+        if (!target || target == addr) return target;
+        addr = target;
+    }
+    return addr;
+}
+
 static inline uintptr_t vcs_rip_target(uintptr_t insn_addr, size_t insn_len, int32_t disp)
 {
     return (uintptr_t)((intptr_t)insn_addr + (intptr_t)insn_len + (intptr_t)disp);

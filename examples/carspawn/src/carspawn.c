@@ -46,13 +46,6 @@ static size_t g_subtitle_original_len;
 static int g_subtitle_ready;
 static int g_subtitle_shown;
 
-static uintptr_t follow_jmp(uintptr_t addr)
-{
-    if (!addr || !vcs_memory_readable(addr, 5)) return 0;
-    if (*(const uint8_t *)addr != 0xE9) return addr;
-    return addr + 5 + (uintptr_t)(intptr_t)vcs_read_i32(addr + 1);
-}
-
 static int resolve_game(uintptr_t base)
 {
     static const char *SIG_NEAR =
@@ -62,10 +55,10 @@ static int resolve_game(uintptr_t base)
     if (!vcs_find_pattern_image(base, SIG_NEAR, &near_fn)) return 0;
     if (!vcs_check_pattern(near_fn + 0x1B, "E8 ?? ?? ?? ??")) return 0;
     uintptr_t find_vehicle = (uintptr_t)((intptr_t)(near_fn + 0x20) + (intptr_t)vcs_read_i32(near_fn + 0x1C));
-    uintptr_t fn = follow_jmp(find_vehicle);
+    uintptr_t fn = vcs_follow_jmp(find_vehicle);
     if (!fn || !vcs_check_bytes(fn + 0x1B, "\xE8", 1)) return 0;
     uintptr_t get_ped = (uintptr_t)((intptr_t)(fn + 0x20) + (intptr_t)vcs_read_i32(fn + 0x1C));
-    get_ped = follow_jmp(get_ped);
+    get_ped = vcs_follow_jmp(get_ped);
     if (!get_ped) return 0;
     g_get_player_ped = (GetPedFn)get_ped;
     return 1;
