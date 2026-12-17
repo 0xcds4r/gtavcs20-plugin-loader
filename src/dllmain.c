@@ -228,13 +228,27 @@ static void load_plugins(void)
              (unsigned)g_ctx.mods_loaded, (unsigned)g_ctx.mods_total);
 }
 
+static volatile LONG g_dllmain_done;
+
+static DWORD WINAPI loader_thread(LPVOID arg)
+{
+    (void)arg;
+    while (InterlockedCompareExchange(&g_dllmain_done, 1, 1) == 0)
+        Sleep(0);
+    load_plugins();
+    return 0;
+}
+
 BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)
 {
     (void)reserved;
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = hinst;
         DisableThreadLibraryCalls(hinst);
-        load_plugins();
+        g_dllmain_done = 0;
+        HANDLE th = CreateThread(NULL, 0, loader_thread, NULL, 0, NULL);
+        if (th) CloseHandle(th);
+        InterlockedExchange(&g_dllmain_done, 1);
     }
     return TRUE;
 }
