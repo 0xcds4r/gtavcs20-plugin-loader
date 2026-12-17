@@ -56,6 +56,7 @@ footer{margin-top:30px;color:var(--pink);font-size:.9rem;text-align:center}
   <h1 id="page-title">Wiki</h1>
   <nav class="toc" aria-label="Wiki sections">
     <a href="#plugin-dev" id="toc-plugin">Plugin development</a>
+    <a href="#scm" id="toc-scm">SCM opcodes</a>
     <a href="#vcsmemory" id="toc-memory">vcsmemory.h</a>
   </nav>
 
@@ -258,6 +259,93 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
     </div>
   </section>
 
+  <section class="doc" id="scm">
+    <div class="lang-en">
+      <h2>SCM opcodes</h2>
+      <p><code>include/vcsscripting.h</code> (included by <code>vcsplugin.h</code>) lets a plugin intercept the script command processor and register custom SCM opcodes. <code>vcs_script_init(ctx-&gt;base)</code> resolves the script memory pointer and script helpers by signatures and hooks the command dispatcher.</p>
+      <table>
+        <tr><th>Function</th><th>Purpose</th></tr>
+        <tr><td><code>vcs_script_init(base)</code></td><td>Resolve scripting addresses and install the command hook. Call once in <code>VCSPLUGIN_Init</code>.</td></tr>
+        <tr><td><code>vcs_script_register_opcode(op, handler, userdata)</code></td><td>Register or replace a handler for a 15-bit opcode (the <code>0x8000</code> bit is the NOT flag).</td></tr>
+        <tr><td><code>vcs_script_unregister_opcode(op)</code></td><td>Remove a registered handler.</td></tr>
+        <tr><td><code>vcs_script_collect_params(script, count, out)</code></td><td>Read <code>count</code> input operand descriptors into an array of <code>VCSScriptVar</code>.</td></tr>
+        <tr><td><code>vcs_script_store_params(script, count, in)</code></td><td>Read <code>count</code> destination variable descriptors and write values to them.</td></tr>
+        <tr><td><code>vcs_script_get_var_ptr(script)</code></td><td>Consume one variable descriptor and return a pointer to its 32-bit storage.</td></tr>
+        <tr><td><code>vcs_script_update_compare_flag(script, result)</code></td><td>Set the script condition result (takes <code>not_flag</code> and logical operators into account).</td></tr>
+        <tr><td><code>vcs_script_not_flag(script)</code></td><td>Return non-zero if the current command had the NOT bit (<code>0x8000</code>).</td></tr>
+        <tr><td><code>vcs_script_string(offset)</code></td><td>Return a pointer to a string stored in script memory.</td></tr>
+        <tr><td><code>vcs_script_start_new(ip)</code></td><td>Create and activate a script starting at offset <code>ip</code> in script space.</td></tr>
+        <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>Script memory base and capacity (<code>300000</code> bytes in the current build).</td></tr>
+      </table>
+      <h3>Custom opcode handler</h3>
+      <pre><code>#include "vcsplugin.h"
+
+static int my_opcode(VCSScript *script, uint16_t opcode, void *userdata)
+{
+    VCSScriptVar arg;
+    if (!vcs_script_collect_params(script, 1, &amp;arg))
+        return VCS_SCRIPT_YIELD;
+    /* use arg.i32 / arg.f32 / arg.u32 ... */
+    return VCS_SCRIPT_CONTINUE; /* 0 = next command this frame; VCS_SCRIPT_YIELD (1) = stop for this frame */
+}
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!vcs_script_init(ctx-&gt;base)) return;
+    vcs_script_register_opcode(0x0E00, my_opcode, NULL);
+}</code></pre>
+      <ul>
+        <li>Stock dispatch handles opcodes below <code>0x0578</code>; use <code>0x0578</code>–<code>0x7FFF</code> for custom commands. Registering a lower opcode overrides the stock handler.</li>
+        <li><code>script-&gt;not_flag</code> is already set from the top bit of the opcode before the handler runs; <code>vcs_script_update_compare_flag</code> applies it automatically.</li>
+        <li>Operand descriptors are ordered by the command itself: call <code>collect_params</code> / <code>get_var_ptr</code> / <code>store_params</code> in the same order your SCM code encodes them.</li>
+        <li>Call <code>vcs_script_start_new</code> from the game thread (for example, from a hook or another opcode handler) rather than a background thread while the script list may be iterating.</li>
+      </ul>
+    </div>
+    <div class="lang-ru">
+      <h2>SCM-опкоды</h2>
+      <p><code>include/vcsscripting.h</code> (подключается через <code>vcsplugin.h</code>) позволяет плагину перехватывать обработчик команд скриптов и регистрировать собственные SCM-опкоды. <code>vcs_script_init(ctx-&gt;base)</code> находит по сигнатурам указатель на память скриптов и вспомогательные функции и ставит хук на диспетчер команд.</p>
+      <table>
+        <tr><th>Функция</th><th>Назначение</th></tr>
+        <tr><td><code>vcs_script_init(base)</code></td><td>Найти адреса скриптовой системы и поставить хук. Вызывать один раз в <code>VCSPLUGIN_Init</code>.</td></tr>
+        <tr><td><code>vcs_script_register_opcode(op, handler, userdata)</code></td><td>Зарегистрировать или заменить обработчик 15-битного опкода (бит <code>0x8000</code> — флаг NOT).</td></tr>
+        <tr><td><code>vcs_script_unregister_opcode(op)</code></td><td>Удалить обработчик.</td></tr>
+        <tr><td><code>vcs_script_collect_params(script, count, out)</code></td><td>Прочитать <code>count</code> входных операндов в массив <code>VCSScriptVar</code>.</td></tr>
+        <tr><td><code>vcs_script_store_params(script, count, in)</code></td><td>Прочитать <code>count</code> дескрипторов переменных-приёмников и записать в них значения.</td></tr>
+        <tr><td><code>vcs_script_get_var_ptr(script)</code></td><td>Прочитать один дескриптор переменной и вернуть указатель на её 32-битное хранилище.</td></tr>
+        <tr><td><code>vcs_script_update_compare_flag(script, result)</code></td><td>Установить результат условия (с учётом <code>not_flag</code> и логических операторов).</td></tr>
+        <tr><td><code>vcs_script_not_flag(script)</code></td><td>Вернуть ненулевое значение, если у текущей команды установлен бит NOT (<code>0x8000</code>).</td></tr>
+        <tr><td><code>vcs_script_string(offset)</code></td><td>Вернуть указатель на строку в памяти скриптов.</td></tr>
+        <tr><td><code>vcs_script_start_new(ip)</code></td><td>Создать и активировать скрипт со смещением <code>ip</code> в пространстве скриптов.</td></tr>
+        <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>База памяти скриптов и её размер (<code>300000</code> байт в текущей сборке).</td></tr>
+      </table>
+      <h3>Обработчик пользовательского опкода</h3>
+      <pre><code>#include "vcsplugin.h"
+
+static int my_opcode(VCSScript *script, uint16_t opcode, void *userdata)
+{
+    VCSScriptVar arg;
+    if (!vcs_script_collect_params(script, 1, &amp;arg))
+        return VCS_SCRIPT_YIELD;
+    /* используйте arg.i32 / arg.f32 / arg.u32 ... */
+    return VCS_SCRIPT_CONTINUE; /* 0 = следующая команда в кадре; VCS_SCRIPT_YIELD (1) = пауза до следующего кадра */
+}
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!vcs_script_init(ctx-&gt;base)) return;
+    vcs_script_register_opcode(0x0E00, my_opcode, NULL);
+}</code></pre>
+      <ul>
+        <li>Штатный диспетчер обрабатывает опкоды ниже <code>0x0578</code>; для своих команд используйте диапазон <code>0x0578</code>–<code>0x7FFF</code>. Регистрация меньшего опкода перекрывает штатный обработчик.</li>
+        <li><code>script-&gt;not_flag</code> уже выставлен по старшему биту опкода до вызова обработчика; <code>vcs_script_update_compare_flag</code> учитывает его автоматически.</li>
+        <li>Порядок дескрипторов операндов задаёт сама команда: вызывайте <code>collect_params</code> / <code>get_var_ptr</code> / <code>store_params</code> в том же порядке, в каком они записаны в SCM-коде.</li>
+        <li>Вызывайте <code>vcs_script_start_new</code> из игрового потока (например, из хука или другого обработчика опкода), а не из фонового потока, пока список скриптов может перебираться.</li>
+      </ul>
+    </div>
+  </section>
+
   <section class="doc" id="vcsmemory">
     <div class="lang-en">
       <h2>vcsmemory.h guide</h2>
@@ -436,8 +524,8 @@ for(const [x,y,cx,cy,ex,ey] of [[1040,330,800,60,510,150],[1040,330,780,260,560,
 document.getElementById('palms').innerHTML=`<path d="${d}"/>`;
 
 const I18N={
-  en:{title:'Wiki — gtavcs20-plugin-loader',back:'← News',heading:'Wiki',tocPlugin:'Plugin development',tocMemory:'vcsmemory.h',langLabel:'Language'},
-  ru:{title:'Вики — gtavcs20-plugin-loader',back:'← Новости',heading:'Вики',tocPlugin:'Написание плагинов',tocMemory:'vcsmemory.h',langLabel:'Язык'}
+  en:{title:'Wiki — gtavcs20-plugin-loader',back:'← News',heading:'Wiki',tocPlugin:'Plugin development',tocScm:'SCM opcodes',tocMemory:'vcsmemory.h',langLabel:'Language'},
+  ru:{title:'Вики — gtavcs20-plugin-loader',back:'← Новости',heading:'Вики',tocPlugin:'Написание плагинов',tocScm:'SCM-опкоды',tocMemory:'vcsmemory.h',langLabel:'Язык'}
 };
 let lang=localStorage.getItem('lang')==='ru'?'ru':'en';
 function applyLang(){
@@ -447,6 +535,7 @@ function applyLang(){
   document.getElementById('page-title').textContent=t.heading;
   document.getElementById('back-link').textContent=t.back;
   document.getElementById('toc-plugin').textContent=t.tocPlugin;
+  document.getElementById('toc-scm').textContent=t.tocScm;
   document.getElementById('toc-memory').textContent=t.tocMemory;
   const box=document.getElementById('lang');
   box.setAttribute('aria-label',t.langLabel);

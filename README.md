@@ -68,6 +68,29 @@ Use `binary_hash` as the exact build identifier.
 - `vcs_cfg_get_string/int/float(...)` read values from INI-style configs.
 - `vcs_cfg_read_file(...)` and `vcs_cfg_write_file(...)` read/write raw text configs.
 
+## Scripting (SCM opcodes)
+
+`include/vcsscripting.h` (included by `vcsplugin.h`) adds custom SCM opcode support. Call `vcs_script_init(ctx->base)` once in your plugin, then register handlers for unused opcodes (`0x0578`–`0x7FFF`; the engine handles `< 0x0578`):
+
+```c
+#include "vcsplugin.h"
+
+static int my_opcode(VCSScript *script, uint16_t opcode, void *userdata)
+{
+    VCSScriptVar arg;
+    if (!vcs_script_collect_params(script, 1, &arg))
+        return VCS_SCRIPT_YIELD;
+    vcs_plugin_log(g_files.log_path, "opcode 0x%04x arg=%d", opcode, arg.i32);
+    return VCS_SCRIPT_CONTINUE;
+}
+
+/* VCSPLUGIN_Init: */
+vcs_script_init(ctx->base);
+vcs_script_register_opcode(0x0E00, my_opcode, NULL);
+```
+
+Handlers return `VCS_SCRIPT_CONTINUE` (0) to keep executing the script this frame or `VCS_SCRIPT_YIELD` (1) to stop until the next frame. Use `vcs_script_collect_params` / `vcs_script_store_params` for SCM operands, `vcs_script_get_var_ptr` for a single destination variable, `vcs_script_update_compare_flag` for condition results, `vcs_script_start_new(ip)` to start a script from an offset in `vcs_script_space()`, and `vcs_script_space_size()` (`300000` bytes in the current build).
+
 Minimal plugin:
 
 ```c

@@ -4,6 +4,7 @@
 #include <windows.h>
 #include "vcsmemory.h"
 #include "vcsplugin_util.h"
+#include "vcsscripting.h"
 
 #define VCSPLUGIN_API_VERSION 2
 

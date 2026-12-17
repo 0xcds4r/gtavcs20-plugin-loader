@@ -68,6 +68,29 @@ typedef struct VCSPLUGIN_Context {
 - `vcs_cfg_get_string/int/float(...)` читают значения из INI-конфигов.
 - `vcs_cfg_read_file(...)` и `vcs_cfg_write_file(...)` читают/пишут сырые текстовые конфиги.
 
+## Скриптинг (SCM-опкоды)
+
+`include/vcsscripting.h` (подключается через `vcsplugin.h`) добавляет поддержку пользовательских SCM-опкодов. Вызовите `vcs_script_init(ctx->base)` один раз в плагине, затем регистрируйте обработчики для свободных опкодов (`0x0578`–`0x7FFF`; движок обрабатывает `< 0x0578`):
+
+```c
+#include "vcsplugin.h"
+
+static int my_opcode(VCSScript *script, uint16_t opcode, void *userdata)
+{
+    VCSScriptVar arg;
+    if (!vcs_script_collect_params(script, 1, &arg))
+        return VCS_SCRIPT_YIELD;
+    vcs_plugin_log(g_files.log_path, "opcode 0x%04x arg=%d", opcode, arg.i32);
+    return VCS_SCRIPT_CONTINUE;
+}
+
+/* VCSPLUGIN_Init: */
+vcs_script_init(ctx->base);
+vcs_script_register_opcode(0x0E00, my_opcode, NULL);
+```
+
+Обработчик возвращает `VCS_SCRIPT_CONTINUE` (0), чтобы продолжить выполнение скрипта в этом кадре, или `VCS_SCRIPT_YIELD` (1), чтобы остановить его до следующего кадра. Для операндов SCM используйте `vcs_script_collect_params` / `vcs_script_store_params`, для одной переменной-приёмника — `vcs_script_get_var_ptr`, для результата условия — `vcs_script_update_compare_flag`, для запуска скрипта со смещения в `vcs_script_space()` — `vcs_script_start_new(ip)`, размер пространства — `vcs_script_space_size()` (`300000` байт в текущей сборке).
+
 Минимальный плагин:
 
 ```c

@@ -3,7 +3,7 @@ GAME_DIR ?= $(HOME)/.wine/drive_c/Games/GTAVCS20
 
 all: drawdistance.dll
 
-drawdistance.dll: src/drawdistance.c ../../include/vcsplugin.h ../../include/vcsplugin_util.h ../../include/vcsmemory.h
+drawdistance.dll: src/drawdistance.c ../../include/vcsscripting.h ../../include/vcsplugin.h ../../include/vcsplugin_util.h ../../include/vcsmemory.h
 	$(CC) -O2 -Wall -Wextra -shared -I../../include -o $@ src/drawdistance.c -Wl,--kill-at -static-libgcc
 
 install: all

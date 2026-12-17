@@ -3,7 +3,7 @@ GAME_DIR ?= $(HOME)/.wine/drive_c/Games/GTAVCS20
 
 all: affinity.dll
 
-affinity.dll: src/affinity.c ../../include/vcsplugin.h ../../include/vcsplugin_util.h
+affinity.dll: src/affinity.c ../../include/vcsscripting.h ../../include/vcsplugin.h ../../include/vcsplugin_util.h
 	$(CC) -O2 -Wall -Wextra -shared -I../../include -o $@ src/affinity.c -Wl,--kill-at -static-libgcc
 
 install: all

@@ -2,6 +2,17 @@
   {
     "date": "2026-12-17",
     "type": "release",
+    "title": "Версия 0.5.11",
+    "title_en": "Version 0.5.11",
+    "text": "Добавлен vcsscripting.h (подключается через vcsplugin.h): регистрация собственных SCM-опкодов, чтение/запись параметров, условие-флаги и запуск скриптов из памяти main.scm.",
+    "text_en": "Added vcsscripting.h (included by vcsplugin.h): custom SCM opcode handlers, parameter reading/writing, compare flags and starting scripts from main.scm memory.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.11",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "release",
     "title": "Версия 0.5.10",
     "title_en": "Version 0.5.10",
     "text": "vcsplugin.h теперь сам подключает vcsmemory.h и vcsplugin_util.h — плагину достаточно одного include. Примеры и документация обновлены.",
