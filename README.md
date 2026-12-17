@@ -90,6 +90,15 @@ vcs_script_init(ctx->base);
 vcs_script_register_opcode(0x0E00, my_opcode, NULL);
 ```
 
+For quick calls use the variadic wrapper built on those definitions:
+
+```c
+uint32_t car = 0;
+vcs_script_command(&scm_create_car, 270, (double)x, (double)y, (double)z, &car);
+```
+
+It encodes the command bytecode, queues it for the game thread and copies `v` arguments back after execution. Varargs mapping: `i` = `int`, `f` = `double` (promoted float), `s` = `const char *`, `v` = `uint32_t *` (value is read before execution and written back after). Commands with a variable-length `a` argument (`CALL`, `CALL_NOT`, `START_NEW_SCRIPT`) are not supported by this wrapper.
+
 `vcsscripting.h` also declares all 1314 VCS SCM commands implemented in the executable as `static const VCSScriptCommand scm_<name> = { 0xXXXX, "args" };`. Signature characters: `v` = variable/handle operand or output slot, `i` = integer/bool/enum/model/label, `f` = float, `s` = string/GXT/zone key, `a` = variable-length argument list.
 
 Handlers return `VCS_SCRIPT_CONTINUE` (0) to keep executing the script this frame or `VCS_SCRIPT_YIELD` (1) to stop until the next frame. Use `vcs_script_collect_params` / `vcs_script_store_params` for SCM operands, `vcs_script_get_var_ptr` for a single destination variable, `vcs_script_update_compare_flag` for condition results, `vcs_script_start_new(ip)` to start a script from an offset in `vcs_script_space()`, and `vcs_script_space_size()` (`300000` bytes in the current build).

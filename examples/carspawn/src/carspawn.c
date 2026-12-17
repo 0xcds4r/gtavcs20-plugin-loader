@@ -3,7 +3,6 @@
 #include <string.h>
 #include "vcsplugin.h"
 
-#define CARSPAWN_SCRIPT_OFFSET 0x48000u
 #define DEFAULT_KEY 0x76 /* VK_F7 */
 #define DEFAULT_MODEL 270 /* Infernus */
 
@@ -12,27 +11,6 @@ static uintptr_t g_camera_addr;
 static int g_key = DEFAULT_KEY;
 static int g_model = DEFAULT_MODEL;
 static volatile LONG g_last_spawn_tick;
-
-static uint8_t *put_op(uint8_t *p, uint16_t op)
-{
-    p[0] = (uint8_t)(op & 0xFF);
-    p[1] = (uint8_t)(op >> 8);
-    return p + 2;
-}
-
-static uint8_t *put_u32(uint8_t *p, uint32_t v)
-{
-    *p++ = 0x06; /* immediate 32-bit operand */
-    memcpy(p, &v, 4);
-    return p + 4;
-}
-
-static uint8_t *put_float(uint8_t *p, float f)
-{
-    uint32_t v;
-    memcpy(&v, &f, 4);
-    return put_u32(p, v);
-}
 
 static int resolve_camera(uintptr_t base)
 {
@@ -52,35 +30,21 @@ static void spawn_car(void)
     LONG last = InterlockedCompareExchange(&g_last_spawn_tick, now, 0);
     if (last && (ULONG)(now - last) < 300u) return;
 
-    uint8_t *space = vcs_script_space();
-    if (!space || !g_camera_addr) {
-        vcs_plugin_log(g_files.log_path, "spawn failed: space=%p camera=%llx", space,
-                       (unsigned long long)g_camera_addr);
+    if (!g_camera_addr) {
+        vcs_plugin_log(g_files.log_path, "spawn failed: camera=0");
         return;
     }
 
     float x = *(volatile float *)(g_camera_addr + 0x30);
     float y = *(volatile float *)(g_camera_addr + 0x34);
     float z = *(volatile float *)(g_camera_addr + 0x38) - 1.0f;
-    uint32_t model = (uint32_t)g_model;
-
-    uint8_t *p = space + CARSPAWN_SCRIPT_OFFSET;
-    p = put_op(p, 0x0160); p = put_u32(p, model); /* REQUEST_MODEL model */
-    p = put_op(p, 0x0228);                         /* LOAD_ALL_MODELS_NOW */
-    p = put_op(p, 0x0048);                         /* CREATE_CAR model, x, y, z, local0 */
-    p = put_u32(p, model);
-    p = put_float(p, x);
-    p = put_float(p, y);
-    p = put_float(p, z);
-    *p++ = 0x0D;                                   /* local variable 0 output slot */
-    p = put_op(p, 0x0162); p = put_u32(p, model); /* MARK_MODEL_AS_NO_LONGER_NEEDED */
-    p = put_op(p, 0x0023);                         /* TERMINATE_THIS_SCRIPT */
-
-    if (!vcs_script_start_new_deferred(CARSPAWN_SCRIPT_OFFSET)) {
-        vcs_plugin_log(g_files.log_path, "deferred start failed");
-        return;
-    }
-    vcs_plugin_log(g_files.log_path, "spawn queued model=%u at %.1f %.1f %.1f", model, x, y, z);
+    int model = g_model;
+    uint32_t car = 0;
+    int ok = vcs_script_command(&scm_request_model, model);
+    ok &= vcs_script_command(&scm_load_all_models_now);
+    ok &= vcs_script_command(&scm_create_car, model, (double)x, (double)y, (double)z, &car);
+    ok &= vcs_script_command(&scm_mark_model_as_no_longer_needed, model);
+    vcs_plugin_log(g_files.log_path, "spawn queued ok=%d model=%d at %.1f %.1f %.1f", ok, model, x, y, z);
 }
 
 static DWORD WINAPI key_thread(LPVOID arg)

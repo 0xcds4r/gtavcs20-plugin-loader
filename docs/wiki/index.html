@@ -278,9 +278,13 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <tr><td><code>vcs_script_string(offset)</code></td><td>Return a pointer to a string stored in script memory.</td></tr>
         <tr><td><code>vcs_script_start_new(ip)</code></td><td>Create and activate a script starting at offset <code>ip</code> in script space.</td></tr>
         <tr><td><code>vcs_script_start_new_deferred(ip)</code></td><td>Queue a script start from any thread; it is executed on the game thread at the next command dispatch.</td></tr>
+        <tr><td><code>vcs_script_command(&amp;cmd, ...)</code></td><td>Build and queue one SCM command from a <code>VCSScriptCommand</code> definition; <code>v</code> arguments are <code>uint32_t *</code> and are copied back after execution.</td></tr>
         <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>Script memory base and capacity (<code>300000</code> bytes in the current build).</td></tr>
       </table>
       <p><code>vcsscripting.h</code> also declares all 1314 VCS SCM commands implemented in the game executable as <code>static const VCSScriptCommand scm_&lt;name&gt; = { 0xXXXX, "args" };</code>. Argument signature characters: <code>v</code> — variable/handle operand or output slot, <code>i</code> — integer/bool/enum/model/label, <code>f</code> — float, <code>s</code> — string/GXT/zone key, <code>a</code> — variable-length argument list.</p>
+      <pre><code>uint32_t car = 0;
+vcs_script_command(&amp;scm_create_car, 270, (double)x, (double)y, (double)z, &amp;car);</code></pre>
+      <p>Varargs mapping: <code>i</code> = <code>int</code>, <code>f</code> = <code>double</code> (promoted float), <code>s</code> = <code>const char *</code>, <code>v</code> = <code>uint32_t *</code> (value read before execution and written back after). Calls are queued FIFO and run on the game thread. Opcodes with <code>a</code> are not supported by the variadic wrapper.</p>
       <h3>Custom opcode handler</h3>
       <pre><code>#include "vcsplugin.h"
 
@@ -322,9 +326,13 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
         <tr><td><code>vcs_script_string(offset)</code></td><td>Вернуть указатель на строку в памяти скриптов.</td></tr>
         <tr><td><code>vcs_script_start_new(ip)</code></td><td>Создать и активировать скрипт со смещением <code>ip</code> в пространстве скриптов.</td></tr>
         <tr><td><code>vcs_script_start_new_deferred(ip)</code></td><td>Поставить запуск скрипта в очередь из любого потока; выполняется в игровом потоке на следующей диспетчеризации команд.</td></tr>
+        <tr><td><code>vcs_script_command(&amp;cmd, ...)</code></td><td>Собрать и поставить в очередь одну SCM-команду по определению <code>VCSScriptCommand</code>; аргументы <code>v</code> — это <code>uint32_t *</code>, значение копируется обратно после выполнения.</td></tr>
         <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>База памяти скриптов и её размер (<code>300000</code> байт в текущей сборке).</td></tr>
       </table>
       <p>В <code>vcsscripting.h</code> также объявлены все 1314 SCM-команд VCS, реализованных в исполняемом файле игры, в виде <code>static const VCSScriptCommand scm_&lt;name&gt; = { 0xXXXX, "args" };</code>. Обозначения аргументов: <code>v</code> — переменная/хендл или выходной слот, <code>i</code> — целое/bool/enum/модель/метка, <code>f</code> — float, <code>s</code> — строка/GXT/зона, <code>a</code> — список аргументов переменной длины.</p>
+      <pre><code>uint32_t car = 0;
+vcs_script_command(&amp;scm_create_car, 270, (double)x, (double)y, (double)z, &amp;car);</code></pre>
+      <p>Соответствие varargs: <code>i</code> = <code>int</code>, <code>f</code> = <code>double</code> (float повышается), <code>s</code> = <code>const char *</code>, <code>v</code> = <code>uint32_t *</code> (значение читается до выполнения и пишется обратно после). Вызовы ставятся в очередь FIFO и выполняются в игровом потоке. Опкоды с <code>a</code> через variadic-обёртку не поддерживаются.</p>
       <h3>Обработчик пользовательского опкода</h3>
       <pre><code>#include "vcsplugin.h"
 
