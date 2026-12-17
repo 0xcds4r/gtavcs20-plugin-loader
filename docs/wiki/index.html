@@ -112,6 +112,30 @@ static void init_hook(uintptr_t base)
       <p>To read a global referenced by an instruction, decode the RIP-relative displacement instead of copying the RVA:</p>
       <pre><code>uintptr_t camera_global = vcs_resolve_rip32(insn_addr, 7, 3); /* lea rcx,[rip+disp] */</code></pre>
 
+      <h3>Shared plugin helpers</h3>
+      <p><code>include/vcsplugin_util.h</code> is a header-only helper for the boilerplate every plugin needs: paths, logging and config files.</p>
+      <table>
+        <tr><th>Function</th><th>Purpose</th></tr>
+        <tr><td><code>vcs_plugin_files_init(&amp;files, anchor, "name")</code></td><td>Fills <code>VCSPluginFiles</code> with the DLL directory, <code>name.log</code> and <code>name.cfg</code>, using an address inside the plugin.</td></tr>
+        <tr><td><code>vcs_plugin_log(log_path, fmt, ...)</code></td><td>Appends one formatted line to a log file (creates it if needed).</td></tr>
+        <tr><td><code>vcs_cfg_get_string/int/float(path, section, key, ...)</code></td><td>Read INI-style values with optional defaults and range checks.</td></tr>
+        <tr><td><code>vcs_cfg_read_file(path, buf, size)</code></td><td>Reads a whole text file into a NUL-terminated buffer; returns length or <code>-1</code>.</td></tr>
+        <tr><td><code>vcs_cfg_write_file(path, data, len)</code></td><td>Overwrites a text file; returns 1 on success.</td></tr>
+      </table>
+      <pre><code>#include "vcsplugin.h"
+#include "vcsplugin_util.h"
+
+static VCSPluginFiles g_files;
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!vcs_plugin_files_init(&amp;g_files, (const void *)&amp;VCSPLUGIN_Init, "myplugin")) return;
+    float scale = vcs_cfg_get_float(g_files.cfg_path, "MyPlugin", "scale", 1.0f, 0.1f, 100.0f);
+    vcs_plugin_log(g_files.log_path, "init scale=%.2f", scale);
+}</code></pre>
+      <div class="note">The DLL directory is resolved from the plugin module, not from the current working directory, so the same DLL works from any working directory.</div>
+
       <h3>IAT and vtable hooks</h3>
       <p>Use <code>vcs_iat_patch</code> for imported functions such as <code>Direct3DCreate9</code> or <code>DirectInput8Create</code>. For COM objects, patch the vtable slot with <code>VirtualProtect</code> and save the original pointer once; avoid overwriting it with your own hook on a second call. This is how <code>waterfx</code> captures the D3D9 device and feeds input while its F8 menu is open.</p>
       <pre><code>void *old = NULL;
@@ -186,6 +210,30 @@ static void init_hook(uintptr_t base)
 }</code></pre>
       <p>Чтобы прочитать глобалку из инструкции, вычисляйте RIP-relative смещение вместо копирования RVA:</p>
       <pre><code>uintptr_t camera_global = vcs_resolve_rip32(insn_addr, 7, 3); /* lea rcx,[rip+disp] */</code></pre>
+
+      <h3>Общие хелперы плагинов</h3>
+      <p><code>include/vcsplugin_util.h</code> — header-only набор для типовой обвязки каждого плагина: пути, логи и конфиги.</p>
+      <table>
+        <tr><th>Функция</th><th>Назначение</th></tr>
+        <tr><td><code>vcs_plugin_files_init(&amp;files, anchor, "name")</code></td><td>Заполняет <code>VCSPluginFiles</code>: папку DLL, <code>name.log</code> и <code>name.cfg</code> по адресу внутри плагина.</td></tr>
+        <tr><td><code>vcs_plugin_log(log_path, fmt, ...)</code></td><td>Дописывает одну форматированную строку в лог (создаёт файл при необходимости).</td></tr>
+        <tr><td><code>vcs_cfg_get_string/int/float(path, section, key, ...)</code></td><td>Читает значения INI-формата со значениями по умолчанию и проверкой диапазона.</td></tr>
+        <tr><td><code>vcs_cfg_read_file(path, buf, size)</code></td><td>Читает весь текстовый файл в буфер с NUL в конце; возвращает длину или <code>-1</code>.</td></tr>
+        <tr><td><code>vcs_cfg_write_file(path, data, len)</code></td><td>Перезаписывает текстовый файл; возвращает 1 при успехе.</td></tr>
+      </table>
+      <pre><code>#include "vcsplugin.h"
+#include "vcsplugin_util.h"
+
+static VCSPluginFiles g_files;
+
+__declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
+{
+    if (!ctx || ctx-&gt;api_version &lt; 2) return;
+    if (!vcs_plugin_files_init(&amp;g_files, (const void *)&amp;VCSPLUGIN_Init, "myplugin")) return;
+    float scale = vcs_cfg_get_float(g_files.cfg_path, "MyPlugin", "scale", 1.0f, 0.1f, 100.0f);
+    vcs_plugin_log(g_files.log_path, "init scale=%.2f", scale);
+}</code></pre>
+      <div class="note">Папка DLL определяется по модулю плагина, а не по текущей рабочей директории, поэтому DLL работает из любого cwd.</div>
 
       <h3>IAT и vtable хуки</h3>
       <p>Для импортируемых функций вроде <code>Direct3DCreate9</code> или <code>DirectInput8Create</code> используйте <code>vcs_iat_patch</code>. Для COM-объектов патчьте слот vtable через <code>VirtualProtect</code> и сохраняйте оригинальный указатель один раз; не перезаписывайте его своим хуком при повторном вызове. Так <code>waterfx</code> перехватывает D3D9-устройство и передаёт ввод, пока открыто меню F8.</p>

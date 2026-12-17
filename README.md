@@ -61,6 +61,13 @@ Use `binary_hash` as the exact build identifier.
 - `examples/affinity/` — one-shot process/thread priority boost plus full CPU affinity mask check (`affinity.dll`, uses `make affinity`).
 - `examples/drawdistance/` — raises far world draw distance/LOD and the main camera far clip (`drawdistance.dll`, uses `make drawdistance`).
 
+Shared helpers for plugin paths, logging and config reading live in `include/vcsplugin_util.h`:
+
+- `vcs_plugin_files_init(&files, anchor, "myplugin")` fills `files.dir`, `files.log_path` and `files.cfg_path` using an address inside your plugin DLL.
+- `vcs_plugin_log(files.log_path, fmt, ...)` appends a formatted line to the log.
+- `vcs_cfg_get_string/int/float(...)` read values from INI-style configs.
+- `vcs_cfg_read_file(...)` and `vcs_cfg_write_file(...)` read/write raw text configs.
+
 Minimal plugin:
 
 ```c

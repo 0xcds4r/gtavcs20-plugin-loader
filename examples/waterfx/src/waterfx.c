@@ -5,6 +5,7 @@
 #include <d3d9.h>
 #include "../../../include/vcsplugin.h"
 #include "../../../include/vcsmemory.h"
+#include "../../../include/vcsplugin_util.h"
 #include "water_shaders.h"
 
 
@@ -55,7 +56,6 @@ static uintptr_t g_find_ped_addr;
 static uintptr_t g_water_radius_addr;
 static uintptr_t g_water_near_addr;
 static uintptr_t g_detail_cutoff_addr;
-static char g_plugins_dir[MAX_PATH];
 static char g_cfg_path[MAX_PATH];
 static char g_log_path[MAX_PATH];
 
@@ -136,15 +136,6 @@ extern void wfx_ui_set_game_cursor(int visible);
 static DWORD g_last_cfg_check;
 static int g_cfg_loaded;
 
-static void logline(const char *fmt, ...) {
-    char buf[512]; va_list ap; va_start(ap, fmt);
-    int n = vsnprintf(buf, sizeof(buf)-2, fmt, ap); va_end(ap);
-    if (n < 0) return; if (n > (int)sizeof(buf)-2) n = (int)sizeof(buf)-2;
-    buf[n++]='\n';
-    HANDLE h = CreateFileA(g_log_path, FILE_APPEND_DATA, FILE_SHARE_READ|FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h != INVALID_HANDLE_VALUE) { SetFilePointer(h,0,NULL,FILE_END); DWORD w; WriteFile(h,buf,n,&w,NULL); CloseHandle(h); }
-}
-
 void wfx_game_get_cursor(float *x, float *y) {
     *x = 0; *y = 0;
 }
@@ -182,7 +173,7 @@ static void install_water_tune(void) {
         p = VirtualAlloc((void*)cand, 0x1000, MEM_COMMIT|MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (p) { mem = p; break; }
     }
-    if (!mem) { logline("water tune alloc failed"); return; }
+    if (!mem) { vcs_plugin_log(g_log_path, "water tune alloc failed"); return; }
     g_wt = (WaterTune *)mem;
     g_wt->radius_base = g_w_radius_base;
     g_wt->radius_max = g_w_radius_max;
@@ -227,7 +218,7 @@ static void install_water_tune(void) {
     for (unsigned i = 0; i < sizeof(sites)/sizeof(sites[0]); i++) {
         if (redirect_rip_load(g_base + sites[i].rva, sites[i].disp_off, sites[i].len, sites[i].orig_disp, sites[i].dst)) ok++; else fail++;
     }
-    logline("water tune installed ok=%d fail=%d", ok, fail);
+    vcs_plugin_log(g_log_path, "water tune installed ok=%d fail=%d", ok, fail);
 }
 
 static void sync_water_tune(void) {
@@ -336,16 +327,13 @@ static int install_new_tuning(void) {
     } else {
         g_detail_cutoff_ptr = NULL;
     }
-    logline("new tuning hooks: radius=%p near=%p cutoff=%p", t1, t2, g_detail_cutoff_ptr);
+    vcs_plugin_log(g_log_path, "new tuning hooks: radius=%p near=%p cutoff=%p", t1, t2, g_detail_cutoff_ptr);
     return 1;
 }
 
 static void load_cfg(void) {
     char buf[1024];
-    HANDLE h = CreateFileA(g_cfg_path, GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD n = 0; ReadFile(h, buf, sizeof(buf)-1, &n, NULL); CloseHandle(h);
-    buf[n] = 0;
+    if (vcs_cfg_read_file(g_cfg_path, buf, sizeof(buf)) < 0) return;
     int first = !g_cfg_loaded;
     g_cfg_loaded = 1;
     char *p = buf;
@@ -398,17 +386,14 @@ static void load_cfg(void) {
     }
 }
 
-void water_log_line(const char *s) { logline("%s", s); }
+void water_log_line(const char *s) { vcs_plugin_log(g_log_path, "%s", s); }
 
 static char g_last_cfg_raw[1536];
 static int g_cfg_reload_init = 0;
 
 static void check_cfg_reload(void) {
-    HANDLE h = CreateFileA(g_cfg_path, GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) return;
-    char buf[1536]; DWORD n = 0;
-    ReadFile(h, buf, sizeof(buf)-1, &n, NULL); CloseHandle(h);
-    buf[n] = 0;
+    char buf[1536];
+    if (vcs_cfg_read_file(g_cfg_path, buf, sizeof(buf)) < 0) return;
     if (!g_cfg_reload_init) {
         g_cfg_reload_init = 1;
         strncpy(g_last_cfg_raw, buf, sizeof(g_last_cfg_raw)-1);
@@ -421,7 +406,7 @@ static void check_cfg_reload(void) {
         g_cfg_loaded = 0;
         load_cfg();
         g_cfg_loaded = 1;
-        logline("cfg reloaded");
+        vcs_plugin_log(g_log_path, "cfg reloaded");
     }
 }
 
@@ -445,8 +430,10 @@ void water_save_cfg(void) {
         g_w_radius_base, g_w_radius_max, g_w_height_scale, g_w_height_range,
         g_w_near_radius, g_w_near_boat, g_w_near_margin, g_w_detail_radius,
         g_w_alpha_offset, g_w_alpha_min, g_w_alpha_slope, g_w_height_min, g_w_height_max);
-    HANDLE h = CreateFileA(g_cfg_path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, buf, (DWORD)n, &w, NULL); CloseHandle(h); }
+    if (n <= 0) return;
+    size_t len = (size_t)n;
+    if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+    vcs_cfg_write_file(g_cfg_path, buf, len);
 }
 
 static int is_water_raster(void *val) {
@@ -472,7 +459,7 @@ static void __fastcall hook_texsetup(void *slot, const char *name, const char *n
         g_mouse_slot = slot;
         void *tex = *(void **)slot;
         void *ras = tex ? *(void **)tex : NULL;
-        logline("mouse slot=%p tex=%p raster=%p", slot, tex, ras);
+        vcs_plugin_log(g_log_path, "mouse slot=%p tex=%p raster=%p", slot, tex, ras);
     }
 }
 
@@ -504,7 +491,7 @@ static void __fastcall hook_setstate(int state, void *value) {
                     for (int i = 0; i < 4; i++) if (g_cursor_tex[i] == ct) found = 1;
                     if (!found) {
                         for (int i = 0; i < 4; i++) if (!g_cursor_tex[i]) { g_cursor_tex[i] = ct; break; }
-                        logline("cursor d3d tex=%p raster=%p", ct, value);
+                        vcs_plugin_log(g_log_path, "cursor d3d tex=%p raster=%p", ct, value);
                     }
                 }
             }
@@ -515,7 +502,7 @@ static void __fastcall hook_setstate(int state, void *value) {
             g_get_texture(g_dev, 0, &tex);
             if (tex && tex != g_water_tex[idx]) {
                 g_water_tex[idx] = tex;
-                logline("water tex[%d] raster=%p tex=%p", idx, value, tex);
+                vcs_plugin_log(g_log_path, "water tex[%d] raster=%p tex=%p", idx, value, tex);
             }
         }
     }
@@ -579,7 +566,7 @@ static int maybe_begin_water(void *self) {
                 grs(self, D3DRS_ALPHATESTENABLE, &rs_at);
                 grs(self, D3DRS_FOGENABLE, &rs_fog);
             }
-            logline("water combo[%d]: old_ps=%p old_vs=%p tex=%p ab=%lu src=%lu dst=%lu zen=%lu zw=%lu at=%lu fog=%lu",
+            vcs_plugin_log(g_log_path, "water combo[%d]: old_ps=%p old_vs=%p tex=%p ab=%lu src=%lu dst=%lu zen=%lu zw=%lu at=%lu fog=%lu",
                 g_seen_combo_n, old_ps, old_vs, curtex, rs_ab, rs_src, rs_dst, rs_zen, rs_zw, rs_at, rs_fog);
             g_seen_combo_n++;
         }
@@ -724,7 +711,7 @@ static void patch_dinput_device(void *dev) {
     g_di_vtbl_count++;
     if (!g_orig_getdevstate) g_orig_getdevstate = (GetDevStateFn)g_di_orig_state[idx];
     if (!g_orig_getdevdata) g_orig_getdevdata = (GetDevDataFn)g_di_orig_data[idx];
-    logline("dinput device[%d] vtable patched obj=%p vtbl=%p", idx, dev, dt);
+    vcs_plugin_log(g_log_path, "dinput device[%d] vtable patched obj=%p vtbl=%p", idx, dev, dt);
 }
 
 static HRESULT WINAPI hook_dicreatedevice(void *self, const void *rguid, void **out, void *unk) {
@@ -782,7 +769,7 @@ static int capture_reflection(void *dev) {
                 hr = gsl ? gsl(g_refl_tex, 0, &g_refl_surf) : E_FAIL;
                 if (FAILED(hr) || !g_refl_surf) release_refl();
             } else {
-                if (!g_refl_fail_logged) { logline("refl texture create failed hr=0x%lx fmt=%lu %ux%u", (unsigned long)hr, (unsigned long)desc.Format, desc.Width, desc.Height); g_refl_fail_logged = 1; }
+                if (!g_refl_fail_logged) { vcs_plugin_log(g_log_path, "refl texture create failed hr=0x%lx fmt=%lu %ux%u", (unsigned long)hr, (unsigned long)desc.Format, desc.Width, desc.Height); g_refl_fail_logged = 1; }
                 g_refl_tex = NULL;
             }
         }
@@ -795,7 +782,7 @@ static int capture_reflection(void *dev) {
                 g_set_samp(dev, 1, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
                 g_set_samp(dev, 1, D3DSAMP_MIPFILTER, g_refl_mips ? D3DTEXF_LINEAR : D3DTEXF_NONE);
             }
-            logline("refl texture ready %ux%u fmt=%lu mips=%d", g_refl_w, g_refl_h, (unsigned long)g_refl_fmt, g_refl_mips);
+            vcs_plugin_log(g_log_path, "refl texture ready %ux%u fmt=%lu mips=%d", g_refl_w, g_refl_h, (unsigned long)g_refl_fmt, g_refl_mips);
         }
     }
     if (!g_refl_tex || !g_refl_surf) {
@@ -819,7 +806,7 @@ static void maybe_capture_before_player(void *self) {
     if (dx*dx + dy*dy + dz*dz < 4.0f) {
         if (capture_reflection(self)) {
             InterlockedExchange(&g_refl_frame_captured, 1);
-            if (!g_refl_log_pre) { g_refl_log_pre = 1; logline("refl captured before player (world matrix near ped)"); }
+            if (!g_refl_log_pre) { g_refl_log_pre = 1; vcs_plugin_log(g_log_path, "refl captured before player (world matrix near ped)"); }
         }
     }
 }
@@ -961,16 +948,16 @@ static void patch_device(void *dev) {
     HRESULT hrps = E_FAIL, hrvs = E_FAIL;
     if (cps) hrps = cps(dev, (const DWORD *)g_water_ps_code, &g_water_ps);
     if (cvs) hrvs = cvs(dev, (const DWORD *)g_water_vs_code, &g_water_vs);
-    logline("shaders ps_hr=0x%lx vs_hr=0x%lx ps=%p vs=%p", (unsigned long)hrps, (unsigned long)hrvs, g_water_ps, g_water_vs);
+    vcs_plugin_log(g_log_path, "shaders ps_hr=0x%lx vs_hr=0x%lx ps=%p vs=%p", (unsigned long)hrps, (unsigned long)hrvs, g_water_ps, g_water_vs);
     patch_slot(vtbl, 42, (void *)&hook_endscene, (void **)&g_orig_endscene);
     patch_slot(vtbl, 16, (void *)&hook_reset, (void **)&g_orig_reset);
     D3DDEVICE_CREATION_PARAMETERS cp;
     memset(&cp, 0, sizeof(cp));
     HRESULT cphr = ((GetCreationParamsFn)vtbl[9])(dev, &cp);
-    logline("creation params hr=0x%lx hwnd=%p", (unsigned long)cphr, cp.hFocusWindow);
+    vcs_plugin_log(g_log_path, "creation params hr=0x%lx hwnd=%p", (unsigned long)cphr, cp.hFocusWindow);
     if (SUCCEEDED(cphr) && cp.hFocusWindow) wfx_ui_init(cp.hFocusWindow, dev);
     InterlockedExchange(&g_patched, 1);
-    logline("device patched dev=%p ps=%p vs=%p", dev, g_water_ps, g_water_vs);
+    vcs_plugin_log(g_log_path, "device patched dev=%p ps=%p vs=%p", dev, g_water_ps, g_water_vs);
 }
 
 static DWORD WINAPI init_thread(LPVOID arg) {
@@ -989,7 +976,7 @@ static DWORD WINAPI init_thread(LPVOID arg) {
                     *slot = (void *)&hook_setstate;
                     VirtualProtect(slot, sizeof(void *), oldp, &oldp);
                     FlushInstructionCache(GetCurrentProcess(), slot, sizeof(void *));
-                    logline("engine setstate patched engine=%p orig=%p", engine, g_orig_setstate);
+                    vcs_plugin_log(g_log_path, "engine setstate patched engine=%p orig=%p", engine, g_orig_setstate);
                     engine_done = 1;
                 }
             }
@@ -1013,7 +1000,7 @@ static DWORD WINAPI init_thread(LPVOID arg) {
                         *g_d3d_iat_slot = (uintptr_t)&hook_d3dcreate9;
                         VirtualProtect(g_d3d_iat_slot, sizeof(void *), old, &old);
                         FlushInstructionCache(GetCurrentProcess(), g_d3d_iat_slot, sizeof(void *));
-                        logline("d3d9 Direct3DCreate9 IAT hooked orig=%p", g_orig_d3dcreate9);
+                        vcs_plugin_log(g_log_path, "d3d9 Direct3DCreate9 IAT hooked orig=%p", g_orig_d3dcreate9);
                     }
                     d3d_hooked = 1;
                 }
@@ -1038,7 +1025,7 @@ static DWORD WINAPI init_thread(LPVOID arg) {
                         *g_dinput_iat_slot = (uintptr_t)&hook_dinputcreate;
                         VirtualProtect(g_dinput_iat_slot, sizeof(void *), old, &old);
                         FlushInstructionCache(GetCurrentProcess(), g_dinput_iat_slot, sizeof(void *));
-                        logline("dinput8 DirectInput8Create IAT hooked orig=%p", g_orig_dinputcreate);
+                        vcs_plugin_log(g_log_path, "dinput8 DirectInput8Create IAT hooked orig=%p", g_orig_dinputcreate);
                     }
                     dinput_hooked = 1;
                 }
@@ -1053,26 +1040,29 @@ static DWORD WINAPI init_thread(LPVOID arg) {
 
 
 __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx) {
+    if (!ctx || ctx->api_version < 2) return;
     g_base = ctx->base;
-    if (!GetModuleFileNameA(NULL, g_plugins_dir, MAX_PATH)) return;
-    char *slash = strrchr(g_plugins_dir, '\\'); if (slash) *slash = 0;
-    snprintf(g_cfg_path, sizeof(g_cfg_path), "%s\\plugins\\waterfx.cfg", g_plugins_dir);
-    snprintf(g_log_path, sizeof(g_log_path), "%s\\plugins\\waterfx.log", g_plugins_dir);
+    VCSPluginFiles files;
+    if (!vcs_plugin_files_init(&files, (const void *)&VCSPLUGIN_Init, "waterfx")) return;
+    strncpy(g_cfg_path, files.cfg_path, sizeof(g_cfg_path) - 1);
+    g_cfg_path[sizeof(g_cfg_path) - 1] = 0;
+    strncpy(g_log_path, files.log_path, sizeof(g_log_path) - 1);
+    g_log_path[sizeof(g_log_path) - 1] = 0;
     if (!resolve_addresses()) {
-        logline("waterfx address resolve failed");
+        vcs_plugin_log(g_log_path, "waterfx address resolve failed");
         return;
     }
     load_cfg();
     if (!install_new_tuning()) {
-        logline("waterfx hook install failed");
+        vcs_plugin_log(g_log_path, "waterfx hook install failed");
         return;
     }
-    logline("waterfx resolved engine=%llx camera=%llx raster=%llx/%llx/%llx/%llx ped=%llx",
+    vcs_plugin_log(g_log_path, "waterfx resolved engine=%llx camera=%llx raster=%llx/%llx/%llx/%llx ped=%llx",
             (unsigned long long)g_engine_global_addr, (unsigned long long)g_camera_global_addr,
             (unsigned long long)g_water_raster_addr[0], (unsigned long long)g_water_raster_addr[1],
             (unsigned long long)g_water_raster_addr[2], (unsigned long long)g_water_raster_addr[3],
             (unsigned long long)g_find_ped_addr);
-    logline("waterfx init ok");
+    vcs_plugin_log(g_log_path, "waterfx init ok");
     HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
     if (th) CloseHandle(th);
 }

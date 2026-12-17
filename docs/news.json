@@ -2,6 +2,17 @@
   {
     "date": "2026-12-17",
     "type": "release",
+    "title": "Версия 0.5.9",
+    "title_en": "Version 0.5.9",
+    "text": "Добавлен общий header include/vcsplugin_util.h: пути к файлам плагина, запись логов и чтение/запись конфигов. Примеры affinity, drawdistance, modlist и waterfx переведены на него.",
+    "text_en": "Added the shared include/vcsplugin_util.h header: plugin file paths, log writing and config reading/writing. The affinity, drawdistance, modlist and waterfx examples now use it.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.9",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "release",
     "title": "Версия 0.5.8",
     "title_en": "Version 0.5.8",
     "text": "Добавлен плагин drawdistance: увеличивает дальность прорисовки и LOD мира, а также дальнюю плоскость основной камеры. Адреса находятся по сигнатурам, параметры задаются в drawdistance.cfg.",

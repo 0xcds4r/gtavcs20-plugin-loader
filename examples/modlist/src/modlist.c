@@ -3,6 +3,7 @@
 #include <string.h>
 #include "vcsplugin.h"
 #include "vcsmemory.h"
+#include "vcsplugin_util.h"
 
 #define MODS_TEXT_SCALE 0.72f
 
@@ -19,6 +20,7 @@ static uintptr_t g_font_scale_x;
 static uintptr_t g_font_scale_y;
 static uintptr_t g_menu_ret;
 static ULONGLONG g_last_draw;
+static VCSPluginFiles g_files;
 
 static const char *SIG_PRINTSTRING =
     "44 88 4C 24 20 4C 89 44 24 18 F3 0F 11 4C 24 10 "
@@ -144,12 +146,21 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
     g_ctx = ctx;
     if (!ctx || ctx->api_version < 2)
         return;
-    uintptr_t print_fn = 0, set_color = 0, set_scale = 0;
-    if (!resolve_addresses(ctx->base, &print_fn, &set_color, &set_scale))
+    if (!vcs_plugin_files_init(&g_files, (const void *)&VCSPLUGIN_Init, "modlist"))
         return;
+    uintptr_t print_fn = 0, set_color = 0, set_scale = 0;
+    if (!resolve_addresses(ctx->base, &print_fn, &set_color, &set_scale)) {
+        vcs_plugin_log(g_files.log_path, "modlist address resolve failed");
+        return;
+    }
     g_set_color = (SetColorFn)set_color;
     g_set_scale = (SetScaleFn)set_scale;
     void *tramp = NULL;
-    if (vcs_install_hook(ctx->base, print_fn, SIG_PRINT_PROLOGUE, (void *)&hook_print, &tramp))
+    if (vcs_install_hook(ctx->base, print_fn, SIG_PRINT_PROLOGUE, (void *)&hook_print, &tramp)) {
         g_orig_print = (PrintStringFn)tramp;
+        vcs_plugin_log(g_files.log_path, "modlist init ok loaded=%u total=%u",
+                       (unsigned)ctx->mods_loaded, (unsigned)ctx->mods_total);
+    } else {
+        vcs_plugin_log(g_files.log_path, "modlist print hook install failed");
+    }
 }
