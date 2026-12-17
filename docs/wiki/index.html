@@ -277,6 +277,7 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
         <tr><td><code>vcs_script_start_new(ip)</code></td><td>Create and activate a script starting at offset <code>ip</code> in script space.</td></tr>
         <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>Script memory base and capacity (<code>300000</code> bytes in the current build).</td></tr>
       </table>
+      <p><code>vcsscripting.h</code> also declares all 1314 VCS SCM commands implemented in the game executable as <code>static const VCSScriptCommand scm_&lt;name&gt; = { 0xXXXX, "args" };</code>. Argument signature characters: <code>v</code> — variable/handle operand or output slot, <code>i</code> — integer/bool/enum/model/label, <code>f</code> — float, <code>s</code> — string/GXT/zone key, <code>a</code> — variable-length argument list.</p>
       <h3>Custom opcode handler</h3>
       <pre><code>#include "vcsplugin.h"
 
@@ -319,6 +320,7 @@ __declspec(dllexport) void VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
         <tr><td><code>vcs_script_start_new(ip)</code></td><td>Создать и активировать скрипт со смещением <code>ip</code> в пространстве скриптов.</td></tr>
         <tr><td><code>vcs_script_space()</code>, <code>vcs_script_space_size()</code></td><td>База памяти скриптов и её размер (<code>300000</code> байт в текущей сборке).</td></tr>
       </table>
+      <p>В <code>vcsscripting.h</code> также объявлены все 1314 SCM-команд VCS, реализованных в исполняемом файле игры, в виде <code>static const VCSScriptCommand scm_&lt;name&gt; = { 0xXXXX, "args" };</code>. Обозначения аргументов: <code>v</code> — переменная/хендл или выходной слот, <code>i</code> — целое/bool/enum/модель/метка, <code>f</code> — float, <code>s</code> — строка/GXT/зона, <code>a</code> — список аргументов переменной длины.</p>
       <h3>Обработчик пользовательского опкода</h3>
       <pre><code>#include "vcsplugin.h"
 

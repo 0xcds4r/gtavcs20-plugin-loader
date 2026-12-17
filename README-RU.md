@@ -89,6 +89,8 @@ vcs_script_init(ctx->base);
 vcs_script_register_opcode(0x0E00, my_opcode, NULL);
 ```
 
+В `vcsscripting.h` также объявлены все 1314 SCM-команд VCS, реализованных в исполняемом файле, в виде `static const VCSScriptCommand scm_<name> = { 0xXXXX, "args" };`. Обозначения аргументов: `v` — переменная/хендл или выходной слот, `i` — целое/bool/enum/модель/метка, `f` — float, `s` — строка/GXT/зона, `a` — список аргументов переменной длины.
+
 Обработчик возвращает `VCS_SCRIPT_CONTINUE` (0), чтобы продолжить выполнение скрипта в этом кадре, или `VCS_SCRIPT_YIELD` (1), чтобы остановить его до следующего кадра. Для операндов SCM используйте `vcs_script_collect_params` / `vcs_script_store_params`, для одной переменной-приёмника — `vcs_script_get_var_ptr`, для результата условия — `vcs_script_update_compare_flag`, для запуска скрипта со смещения в `vcs_script_space()` — `vcs_script_start_new(ip)`, размер пространства — `vcs_script_space_size()` (`300000` байт в текущей сборке).
 
 Минимальный плагин:
