@@ -1,0 +1,30 @@
+name: Remove affinity from v0.5.16
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/remove-affinity-0516.yml'
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove affinity.dll asset and rebuild zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          rel=$(gh api "repos/$REPO/releases/tags/v0.5.16")
+          asset_id=$(echo "$rel" | jq -r '.assets[] | select(.name=="affinity.dll") | .id')
+          if [ -n "$asset_id" ] && [ "$asset_id" != "null" ]; then
+            gh api -X DELETE "repos/$REPO/releases/assets/$asset_id"
+          fi
+          mkdir -p tmp out
+          gh release download v0.5.16 -R "$REPO" -p 'gtavcs20-plugin-loader-v0.5.16.zip' -D tmp
+          cd out && unzip -q ../tmp/gtavcs20-plugin-loader-v0.5.16.zip
+          rm -f plugins/affinity.dll
+          zip -qr ../gtavcs20-plugin-loader-v0.5.16.zip .
+          cd ..
+          gh release upload v0.5.16 gtavcs20-plugin-loader-v0.5.16.zip -R "$REPO" --clobber
