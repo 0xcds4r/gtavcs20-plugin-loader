@@ -63,7 +63,7 @@ footer{margin-top:30px;color:var(--pink);font-size:.9rem;text-align:center}
   <section class="doc" id="plugin-dev">
     <div class="lang-en">
       <h2>Writing plugins</h2>
-      <p>The loader is an x64 DLL proxy for <code>libmpg123-0.dll</code>. On startup it scans <code>plugins/*.dll</code>, loads each DLL and calls the optional export <code>VCSPLUGIN_Init</code>. Any x64 Windows DLL can be a plugin; only the x64 game binary is supported.</p>
+      <p>The loader is an x64 DLL proxy for <code>libmpg123-0.dll</code>. On startup it scans <code>plugins/*.dll</code>, skips DLLs that do not export <code>VCSPLUGIN_Init</code>, loads the remaining plugins in alphabetical order outside <code>DllMain</code>, and calls <code>int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)</code>. Return <code>1</code> on success and <code>0</code> on failure. Only the x64 game binary is supported.</p>
 
       <h3>Minimal plugin</h3>
       <pre><code>#include &lt;windows.h&gt;
@@ -73,6 +73,7 @@ __declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
     if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
     /* ctx-&gt;base + RVA, ctx-&gt;binary_hash, ctx-&gt;mods_loaded, ... */
+    return 1;
 }</code></pre>
       <p>Build a 64-bit DLL with mingw-w64:</p>
       <pre><code>x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -shared -Iinclude \
@@ -86,7 +87,7 @@ __declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
         <tr><td><code>base</code></td><td>Runtime image base of <code>gta_vcs.exe</code>.</td></tr>
         <tr><td><code>image_size</code></td><td>PE <code>SizeOfImage</code>.</td></tr>
         <tr><td><code>binary_hash</code></td><td>FNV-1a 64 hash of the game executable on disk — useful for logging, but do not hard-gate on it if addresses are resolved by signatures.</td></tr>
-        <tr><td><code>mods_loaded</code>, <code>mods_total</code></td><td>Number of successfully loaded plugins and total DLLs found.</td></tr>
+        <tr><td><code>mods_loaded</code>, <code>mods_total</code></td><td>Number of successfully loaded plugins and total valid plugin DLLs found.</td></tr>
       </table>
 
       <h3>Finding game code without hardcoded RVA</h3>
@@ -161,7 +162,7 @@ vcs_iat_patch(ctx-&gt;base, "d3d9.dll", "Direct3DCreate9", (void *)&amp;hook_cre
     </div>
     <div class="lang-ru">
       <h2>Написание плагинов</h2>
-      <p>Загрузчик — x64 DLL-прокси для <code>libmpg123-0.dll</code>. При старте он сканирует <code>plugins/*.dll</code>, загружает каждую DLL и вызывает опциональный экспорт <code>VCSPLUGIN_Init</code>. Плагином может быть любая x64 Windows DLL; поддерживается только x64 бинарь игры.</p>
+      <p>Загрузчик — x64 DLL-прокси для <code>libmpg123-0.dll</code>. При старте он сканирует <code>plugins/*.dll</code>, пропускает DLL без экспорта <code>VCSPLUGIN_Init</code>, загружает оставшиеся плагины в алфавитном порядке вне <code>DllMain</code> и вызывает <code>int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)</code>. Верните <code>1</code> при успехе и <code>0</code> при ошибке. Поддерживается только x64 бинарь игры.</p>
 
       <h3>Минимальный плагин</h3>
       <pre><code>#include &lt;windows.h&gt;
@@ -171,6 +172,7 @@ __declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
 {
     if (!ctx || ctx-&gt;api_version &lt; 3) return 0;
     /* ctx-&gt;base + RVA, ctx-&gt;binary_hash, ctx-&gt;mods_loaded, ... */
+    return 1;
 }</code></pre>
       <p>Сборка 64-битной DLL через mingw-w64:</p>
       <pre><code>x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -shared -Iinclude \
@@ -184,7 +186,7 @@ __declspec(dllexport) int VCSPLUGIN_Init(const VCSPLUGIN_Context *ctx)
         <tr><td><code>base</code></td><td>Runtime-база образа <code>gta_vcs.exe</code>.</td></tr>
         <tr><td><code>image_size</code></td><td>PE <code>SizeOfImage</code>.</td></tr>
         <tr><td><code>binary_hash</code></td><td>FNV-1a 64 хеш исполняемого файла на диске — удобно для логов, но не стоит жёстко блокировать работу, если адреса ищутся по сигнатурам.</td></tr>
-        <tr><td><code>mods_loaded</code>, <code>mods_total</code></td><td>Сколько плагинов успешно загружено и сколько всего DLL найдено.</td></tr>
+        <tr><td><code>mods_loaded</code>, <code>mods_total</code></td><td>Сколько плагинов успешно загружено и сколько валидных DLL-плагинов найдено.</td></tr>
       </table>
 
       <h3>Поиск кода игры без жёстких RVA</h3>

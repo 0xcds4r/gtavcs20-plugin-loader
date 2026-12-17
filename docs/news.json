@@ -1,5 +1,16 @@
 [
   {
+    "date": "2026-12-18",
+    "type": "release",
+    "title": "Версия 0.5.17",
+    "title_en": "Version 0.5.17",
+    "text": "Загрузчик: загрузка плагинов вынесена из DllMain, проверяется экспорт VCSPLUGIN_Init (DLL без него пропускаются), логи с временем и базой/размером модулей, перехват падений в VCSPLUGIN_Init, API v3 (VCSPLUGIN_Init возвращает int).",
+    "text_en": "Loader: plugin loading moved out of DllMain, VCSPLUGIN_Init export is validated (DLLs without it are skipped), timestamped logs include module base/size, crashes in VCSPLUGIN_Init are caught, and API v3 makes VCSPLUGIN_Init return int.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.17",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+  {
     "date": "2026-12-17",
     "type": "release",
     "title": "Версия 0.5.16",
