@@ -1,0 +1,41 @@
+name: Sync include branch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'include/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync include headers to include branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if git show-ref --verify --quiet refs/remotes/origin/include; then
+            git checkout -B include origin/include
+          else
+            git checkout --orphan include
+            git rm -rf --cached . || true
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          git archive origin/main include | tar -x --strip-components=1
+          git add -A
+          if git diff --cached --quiet; then
+            echo "include branch is already up to date"
+          else
+            git commit -m "Sync include headers from main"
+            git push origin HEAD:include
+          fi
