@@ -293,6 +293,7 @@ static inline int vcs_script_init(uintptr_t base)
         "48 8B 4D 08 E8 ?? ?? ?? ?? 48 8B 45 08 8B 0D";
 
     uintptr_t hit = 0;
+    void *tramp = NULL;
     if (!vcs_find_pattern_image(base, SIG_SCM_BLOCK, &hit)) goto fail;
     rt->scm_block_addr = vcs_resolve_rip32(hit + 9, 7, 3);
     if (!rt->scm_block_addr || !vcs_memory_readable(rt->scm_block_addr, 8)) goto fail;
@@ -322,7 +323,6 @@ static inline int vcs_script_init(uintptr_t base)
     rt->update_compare = (VCS_UpdateCompareFlagFn)rt->update_compare_addr;
     rt->start_new = (VCS_StartNewScriptFn)rt->start_new_addr;
 
-    void *tramp = NULL;
     if (!vcs_install_hook(base, rt->process_cmd_addr, SIG_PROCESS_PROLOGUE,
                           (void *)&vcs_script_hook_process_one, &tramp)) goto fail;
     rt->orig_process_cmd = (VCS_ProcessOneCommandFn)tramp;
