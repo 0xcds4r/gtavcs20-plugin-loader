@@ -136,4 +136,4 @@ make install   # install into GAME_DIR
 
 ## Releases
 
-Pushing a tag like `v1.0.0` triggers the GitHub Actions workflow, which builds the loader and plugins and attaches them to a GitHub Release.
+Pushing a tag like `v1.0.0` triggers the GitHub Actions workflow, which builds the loader, `modlist.dll` and `carspawn.dll` and attaches them to a GitHub Release. The `example_plugin`, `waterfx` and `drawdistance` examples stay in `examples/` and are not included in releases.

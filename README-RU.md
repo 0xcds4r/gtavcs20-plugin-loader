@@ -136,4 +136,4 @@ make install   # установить в GAME_DIR
 
 ## Релизы
 
-Пуш тега вида `v1.0.0` запускает GitHub Actions workflow, который собирает загрузчик и плагины и прикладывает их к GitHub Release.
+Пуш тега вида `v1.0.0` запускает GitHub Actions workflow, который собирает загрузчик, `modlist.dll` и `carspawn.dll` и прикладывает их к GitHub Release. Примеры `example_plugin`, `waterfx` и `drawdistance` остаются в `examples/` и в релиз не входят.

@@ -1,5 +1,17 @@
 [
   {
+    "date": "2026-12-22",
+    "type": "release",
+    "title": "Версия 0.5.20",
+    "title_en": "Version 0.5.20",
+    "text": "В релизную автосборку больше не входят example_plugin.dll, waterfx.dll и drawdistance.dll — исходники примеров остаются в examples/ и собираются вручную. В релизе остаются загрузчик, libmpg123-0.dll, libmpg123-0-orig.dll, modlist.dll и carspawn.dll.",
+    "text_en": "The automated release build no longer includes example_plugin.dll, waterfx.dll or drawdistance.dll — example sources remain in examples/ and can be built manually. The release includes the loader, libmpg123-0.dll, libmpg123-0-orig.dll, modlist.dll and carspawn.dll.",
+    "url": "https://github.com/0xcds4r/gtavcs20-plugin-loader/releases/tag/v0.5.20",
+    "link": "Открыть релиз",
+    "link_en": "Open release"
+  },
+
+  {
     "date": "2026-12-18",
     "type": "release",
     "title": "Версия 0.5.18",
