@@ -3,34 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#310545">
 <title>News — gtavcs20-plugin-loader</title>
-<link href="https://fonts.googleapis.com/css2?family=Marck+Script&family=Play:wght@400;700&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#310545;--dark:#12001a;--pink:#e884b8;--cyan:#2af2f2;--pick:#f8ee98;--count:#fff200;--text:#f1e6f7}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:17px/1.6 Play,"Trebuchet MS",sans-serif;padding:24px 20px 80px}
-#palms{position:fixed;inset:0;width:100%;height:100%;z-index:-1;fill:var(--dark);pointer-events:none}
-h1{font:400 clamp(2.4rem,7vw,4.2rem)/1.1 "Marck Script",cursive;color:var(--pink);margin:0 0 40px;text-shadow:4px 4px 0 var(--dark)}
-main,nav{max-width:680px;margin:0 auto}
-.topline{max-width:680px;margin:0 auto 8px;display:flex;justify-content:space-between;align-items:center;gap:16px}
-.topline a{font:700 1rem Play,"Trebuchet MS",sans-serif;color:var(--cyan);text-shadow:2px 2px 0 var(--dark);text-transform:uppercase}
-.topline a:hover{color:var(--pick)}
-#lang{display:flex;justify-content:flex-end;gap:16px}
-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 24px;margin-bottom:36px}
-button,summary,a{font:700 1rem Play,"Trebuchet MS",sans-serif;color:var(--cyan);text-shadow:2px 2px 0 var(--dark)}
-button{background:none;border:0;padding:6px 0;cursor:pointer;text-transform:uppercase}
-button[aria-pressed=true],button:hover,summary:hover,details[open] summary,a:hover{color:var(--pick)}
-:focus-visible{outline:2px dashed var(--pick);outline-offset:4px}
-details{text-align:center;margin-bottom:18px}
-summary{list-style:none;cursor:pointer;font-size:clamp(1.15rem,3.5vw,1.5rem);line-height:1.35;text-transform:uppercase}
-summary::-webkit-details-marker{display:none}
-time{display:block;font:400 .85rem Play,sans-serif;color:var(--pink);text-transform:none}
-.body{text-align:left;background:#12001acc;padding:16px 20px;margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}
-.body img{display:block;max-width:100%;margin-top:14px}
-.body a{display:inline-block;margin-top:12px}
-#count{position:fixed;left:20px;bottom:16px;margin:0;font-weight:700;color:var(--count);text-shadow:2px 2px 0 var(--dark)}
-#empty{text-align:center}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Marck+Script&family=Play:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <svg id="palms" viewBox="0 0 1000 1000" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"></svg>
@@ -134,6 +110,7 @@ function render(){
     if(n.image) body.append(el('img','',{src:n.image,alt:title,loading:'lazy'}));
     if(n.url) body.append(el('br'),el('a',link||t.more,{href:n.url}));
     box.append(head,body);
+    box.dataset.type=n.type;
     return box;
   }));
   if(!list.length) main.append(el('p',t.empty,{id:'empty'}));
